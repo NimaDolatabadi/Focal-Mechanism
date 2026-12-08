@@ -1,0 +1,146 @@
+"""Symbology for the focal-mechanism layer."""
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, QgsMarkerSymbol, QgsPalLayerSettings,
+                       QgsProperty, QgsRendererCategory, QgsSingleSymbolRenderer, QgsSvgMarkerSymbolLayer,
+                       QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat, QgsUnitTypes,
+                       QgsVectorLayerSimpleLabeling)
+from qgis.PyQt.QtGui import QColor, QFont
+
+MECH_COLORS = {"Thrust": "#c0392b", "Normal": "#1f5fbf", "Strike-slip": "#2e8b57", "Oblique": "#7d3c98"}
+
+# label -> (Qgis.RenderUnit name, legacy QgsUnitTypes name)
+UNITS = [("Millimeters", "Millimeters", "RenderMillimeters"),
+         ("Points", "Points", "RenderPoints"),
+         ("Pixels", "Pixels", "RenderPixels"),
+         ("Map units", "MapUnits", "RenderMapUnits"),
+         ("Meters at scale", "MetersInMapUnits", "RenderMetersInMapUnits")]
+
+
+def _unit(label):
+    for lab, new, old in UNITS:
+        if lab == label:
+            if hasattr(Qgis, "RenderUnit"):
+                return getattr(Qgis.RenderUnit, new)
+            return getattr(QgsUnitTypes, old)
+    raise ValueError(label)
+
+
+def _prop(name):
+    if hasattr(QgsSymbolLayer, "Property"):
+        return getattr(QgsSymbolLayer.Property, name)
+    return getattr(QgsSymbolLayer, "Property" + name)
+
+
+def size_expression(opts):
+    if opts["size_mode"] == "fixed":
+        return None
+    return "scale_linear(\"mag\", %g, %g, %g, %g)" % (opts["mag_lo"], opts["mag_hi"], opts["size_lo"],
+                                                       opts["size_hi"])
+
+
+def _symbol(default_svg, color, opts):
+    sl = QgsSvgMarkerSymbolLayer(default_svg)
+    sl.setFillColor(QColor(color))
+    sl.setStrokeColor(QColor("#000000"))
+    sl.setDataDefinedProperty(_prop("Name"), QgsProperty.fromField("svg_path"))
+    sym = QgsMarkerSymbol()
+    sym.changeSymbolLayer(0, sl)
+    sym.setSizeUnit(_unit(opts["unit"]))
+    sym.setSize(opts["size"] if opts["size_mode"] == "fixed" else opts["size_lo"])
+    sexpr = size_expression(opts)
+    if sexpr:
+        sym.setDataDefinedSize(QgsProperty.fromExpression(sexpr))
+    return sym
+
+
+DEFAULT_LEGEND_TEMPLATE = "{idx}   {date}   {mag_type} {mag:.1f}"
+TEMPLATE_FIELDS = "{idx} {date} {time} {mag} {mag_type} {depth} {lat} {lon} {region} {event_id} {mech}"
+
+
+def legend_label(feature, template=DEFAULT_LEGEND_TEMPLATE):
+    """Legend text of one event from a str.format template, e.g. "{idx}  {date}  Mw {mag:.1f}"."""
+    t = feature["time_utc"]
+    values = dict(idx=feature["idx"], date=feature["date"], mag=feature["mag"],
+                  mag_type=feature["mag_type"] or "Mw", depth=feature["depth_km"], lat=feature["lat"],
+                  lon=feature["lon"], region=feature["region"] or "", event_id=feature["event_id"],
+                  mech=feature["mech_type"],
+                  time=t.toString("HH:mm:ss") if hasattr(t, "toString") else "")
+    try:
+        return template.format(**values)
+    except (KeyError, ValueError, IndexError, TypeError):
+        return DEFAULT_LEGEND_TEMPLATE.format(**values)
+
+
+def check_template(template):
+    """Error message for an unusable template, or None."""
+    vals = dict(idx=1, date="2000-01-01", time="00:00:00", mag=6.0, mag_type="Mw", depth=10.0, lat=0.0,
+                lon=0.0, region="X", event_id="X", mech="Thrust")
+    try:
+        template.format(**vals)
+    except KeyError as ex:
+        return "Unknown field %s in legend text. Available: %s" % (ex, TEMPLATE_FIELDS)
+    except (ValueError, IndexError, TypeError) as ex:
+        return "Invalid legend text: %s" % ex
+    return None
+
+
+def _event_color(feature, opts):
+    if opts["color_mode"] == "mechanism":
+        return MECH_COLORS.get(feature["mech_type"], opts["color"])
+    return opts["color"]
+
+
+def apply_labels(layer, font_size=8.0):
+    """Index number next to each beachball (white halo, placed around the symbol)."""
+    fmt = QgsTextFormat()
+    font = QFont()
+    font.setBold(True)
+    fmt.setFont(font)
+    fmt.setSize(font_size)
+    fmt.setColor(QColor("#000000"))
+    buf = QgsTextBufferSettings()
+    buf.setEnabled(True)
+    buf.setSize(0.8)
+    buf.setColor(QColor("#ffffff"))
+    fmt.setBuffer(buf)
+    pal = QgsPalLayerSettings()
+    pal.fieldName = "idx"
+    pal.setFormat(fmt)
+    if hasattr(Qgis, "LabelPlacement"):
+        pal.placement = Qgis.LabelPlacement.OrderedPositionsAroundPoint
+    else:
+        pal.placement = QgsPalLayerSettings.OrderedPositionsAroundPoint
+    pal.dist = 0.3
+    pal.displayAll = True                # every index must be visible for the legend to be usable
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(pal))
+    layer.setLabelsEnabled(True)
+
+
+def apply_style(layer, opts):
+    """opts: size_mode ('fixed'|'magnitude'), size, mag_lo, mag_hi, size_lo, size_hi, unit (label),
+    color_mode ('single'|'mechanism'), color (hex), numbered (bool), label_size (pt),
+    legend_template (str.format text), show_labels (bool)."""
+    first = next(layer.getFeatures(), None)
+    default_svg = first["svg_path"] if first is not None else ""
+    numbered = opts.get("numbered") and layer.fields().indexOf("idx") >= 0
+    if numbered:
+        # one category per event: the legend lists every beachball as "index  date  Mw"
+        req = QgsFeatureRequest().addOrderBy('"idx"')
+        cats = [QgsRendererCategory(f["idx"], _symbol(f["svg_path"], _event_color(f, opts), opts),
+                                    legend_label(f, opts.get("legend_template") or DEFAULT_LEGEND_TEMPLATE))
+                for f in layer.getFeatures(req)]
+        renderer = QgsCategorizedSymbolRenderer("idx", cats)
+    elif opts["color_mode"] == "mechanism":
+        cats = [QgsRendererCategory(name, _symbol(default_svg, col, opts), name)
+                for name, col in MECH_COLORS.items()]
+        renderer = QgsCategorizedSymbolRenderer("mech_type", cats)
+    else:
+        renderer = QgsSingleSymbolRenderer(_symbol(default_svg, opts["color"], opts))
+    # draw big events first so small ones stay visible on top
+    renderer.setOrderBy(QgsFeatureRequest.OrderBy([QgsFeatureRequest.OrderByClause('"mag"', False)]))
+    renderer.setOrderByEnabled(True)
+    layer.setRenderer(renderer)
+    if numbered and opts.get("show_labels", True):
+        apply_labels(layer, opts.get("label_size", 8.0))
+    else:
+        layer.setLabelsEnabled(False)
+    layer.triggerRepaint()

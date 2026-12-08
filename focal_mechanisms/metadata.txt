@@ -1,0 +1,17 @@
+[general]
+name=Focal Mechanisms
+qgisMinimumVersion=3.16
+description=Plot earthquake focal mechanisms (beachballs) from the GCMT catalogue (1962 onwards), with missing dates fetched from EarthScope.
+about=Select events by area (bounding box or polygon layer), time range (yyyy-mm-dd), magnitude and depth from the GCMT catalogue (world.1962.2026.csv), downloaded automatically from the plugin's GitHub repository or read from a local file. Dates the database does not cover are downloaded from the EarthScope moment-tensor portal. Beachballs are lower-hemisphere double-couple SVG symbols with a custom size or a size scaled by magnitude, written to a GeoPackage so they stay in the project.
+version=0.2.0
+author=Nima Dolatabadi
+email=
+homepage=https://github.com/NimaDolatabadi/Focal-Mechanism
+repository=https://github.com/NimaDolatabadi/Focal-Mechanism
+tracker=https://github.com/NimaDolatabadi/Focal-Mechanism/issues
+category=Vector
+tags=seismology,earthquake,focal mechanism,beachball,moment tensor,GCMT,EarthScope
+experimental=True
+deprecated=False
+hasProcessingProvider=no
+icon=icon.svg

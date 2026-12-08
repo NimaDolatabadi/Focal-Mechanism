@@ -1,0 +1,304 @@
+# Focal Mechanism — QGIS plugin
+
+Plot earthquake **focal mechanisms (beachballs)** directly in a QGIS project.
+Pick an area and a time range (`yyyy-mm-dd` to `yyyy-mm-dd`). The plugin takes the matching events from the Global CMT catalogue (1962 onwards), which it downloads automatically from this repository. Any dates the catalogue does not cover are fetched live from [EarthScope](https://data.earthscope.org/app/products/portal/moment_tensor/).
+Each event is drawn as a lower-hemisphere beachball. Its size is either one custom size or scaled by magnitude, and it gets an index that appears in a numbered legend ready for print layouts and JPG export.
+
+![icon](focal_mechanisms/icon.svg)
+
+---
+
+## Contents
+
+1. [Features](#features)
+2. [Requirements](#requirements)
+3. [Installation](#installation)
+4. [Quick start](#quick-start)
+5. [The dialog, option by option](#the-dialog-option-by-option)
+6. [Output layer and attributes](#output-layer-and-attributes)
+7. [Legend, print layout and JPG export](#legend-print-layout-and-jpg-export)
+8. [Changing the style afterwards](#changing-the-style-afterwards)
+9. [Database](#database)
+10. [How it works](#how-it-works)
+11. [Troubleshooting](#troubleshooting)
+12. [Repository layout](#repository-layout)
+13. [Data credits and citation](#data-credits-and-citation)
+14. [License](#license)
+
+---
+
+## Features
+
+- **Database comes built in.** The GCMT catalogue (`data/world.1962.2026.csv`, about 70,000 events) is downloaded from this repository on first use and cached. You don't need to provide any file. You can still point the plugin at your own local CSV.
+- **Dates outside the database come from EarthScope.** If your time range reaches past the database (for example, very recent events), those dates are downloaded from the EarthScope moment-tensor catalogue and merged in. Events that are already in the database are never duplicated.
+- **The catalogue starts in 1962.** Dates before 1962-01-01 cannot be selected and are ignored.
+- **Area:** a bounding box (type it, take it from the map canvas, a layer or a bookmark, or draw it), or a polygon layer (all features or only the selected ones). Boxes that cross the antimeridian are supported, e.g. west 170, east 190.
+- **Filters:** magnitude (Mw) and depth ranges.
+- **Size:** one custom size for every event, or scaled by magnitude. Units can be mm, points, pixels, map units or metres.
+- **Colour:** one colour, or by faulting type (thrust, normal, strike-slip, oblique).
+- **Numbered legend:** each event gets an index next to its beachball. The legend lists one entry per event, e.g. `12   2018-04-01   Mw 5.1`, and you can choose the format.
+- **Results are saved to disk:** a GeoPackage plus SVG beachballs, so the layer stays in your project after you save and reopen it.
+- **No extra Python packages:** no obspy and no matplotlib. Works on Windows, macOS and Linux.
+
+## Requirements
+
+- QGIS **3.16 or newer** (developed and tested on QGIS 3.44 LTR).
+- Internet access the first time, to download the database (~25 MB). Also needed whenever EarthScope data is required. After that the cached database works offline.
+
+## Installation
+
+### From the release ZIP (recommended)
+
+1. Download **`focal_mechanisms.zip`** from the [latest release](https://github.com/NimaDolatabadi/Focal-Mechanism/releases/latest). Don't unzip it.
+2. In QGIS open **Plugins → Manage and Install Plugins… → Install from ZIP**.
+3. Select the ZIP and click **Install Plugin**.
+4. The plugin is marked *experimental*. If you can't find it, tick **Settings → Show also experimental plugins** in the same window.
+5. Open it from **Vector → Focal Mechanisms → Plot Focal Mechanisms…** or from the beachball button on the toolbar.
+
+### From source (for development)
+
+```bash
+git clone https://github.com/NimaDolatabadi/Focal-Mechanism.git
+```
+
+Copy or symlink the `focal_mechanisms` folder into your QGIS plugins folder:
+
+| OS | Plugins folder |
+|---|---|
+| Windows | `%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\` |
+| macOS | `~/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins/` |
+| Linux | `~/.local/share/QGIS/QGIS3/profiles/default/python/plugins/` |
+
+Then restart QGIS and enable **Focal Mechanisms** in the plugin manager.
+
+To build the ZIP yourself:
+
+```bash
+zip -r focal_mechanisms.zip focal_mechanisms -x "*/__pycache__/*" "*.DS_Store"
+```
+
+## Quick start
+
+1. Open **Vector → Focal Mechanisms → Plot Focal Mechanisms…**.
+2. Leave **Database** set to *Online database from GitHub*.
+3. Set the **time range**, e.g. `2017-01-01` to `2019-12-31`.
+4. Set the **area**: zoom the map to your region and click **Map Canvas Extent**, or type North/South/East/West.
+5. Click **Plot**. The work runs in the background, and you can follow it in the task manager at the bottom of the QGIS window.
+6. A new layer with the beachballs is added to the project.
+
+The first run downloads the database (~25 MB). Later runs use the cached copy.
+
+## The dialog, option by option
+
+### Focal mechanism database
+
+| Option | Meaning |
+|---|---|
+| **Database** | *Online database from GitHub* (default) downloads `data/world.1962.2026.csv` and `data/world.1962.2026.exponents.csv` from this repository, caches them, and checks for updates at most once a day. Only changed files are downloaded again. *Local CSV file* uses a CSV on your computer in the same format. |
+| **Local CSV** | Only used with *Local CSV file*. If `<name>.exponents.csv` sits next to the CSV, magnitudes are true Mw computed from the scalar moment. Otherwise max(mb, Ms) is used and the dialog warns you. |
+| **Source** | *Database; fetch dates it does not cover from EarthScope* (default): the database is used for every date it covers, and dates before or after it are downloaded from EarthScope. *Database only*: no internet needed after the first download. *EarthScope only*: everything comes from EarthScope. |
+
+The dialog shows the database's coverage, e.g. `1962-03-07 → 2026-12-06`.
+
+### Time range
+
+`From` and `To` dates in `yyyy-mm-dd` format, UTC, both included. The earliest possible date is **1962-01-01**, the start of the catalogue. Anything earlier is ignored.
+
+### Area
+
+- **Bounding box** in degrees (EPSG:4326). You can:
+  - type North / South / East / West;
+  - use **Map Canvas Extent**, **Current Layer Extent**, *Calculate from* a layer, layout map or bookmark;
+  - use **Draw on Canvas**: the dialog hides while you drag a rectangle on the map.
+- To cross the antimeridian, use east values above 180, e.g. West 170 / East 190 for Fiji–Tonga.
+- **Use polygon layer instead**: keep only events inside the polygons of a layer in any CRS. Optionally use **Selected features only**. With this option the bounding box is ignored.
+
+### Filters
+
+Minimum and maximum **magnitude (Mw)** and **depth (km)**.
+
+### Beachball size
+
+| Mode | Meaning |
+|---|---|
+| **Custom** | Every beachball has the same size. |
+| **Scaled by magnitude** | Two anchor points, e.g. Mw 5.0 → 3 mm and Mw 8.0 → 12 mm. Sizes in between are interpolated linearly, and sizes outside are clamped. This uses the QGIS expression `scale_linear("mag", 5, 8, 3, 12)`. |
+| **Units** | Millimeters, Points, Pixels (same size at every zoom level), Map units, or Meters at scale (grows and shrinks with zoom). |
+
+Larger events are drawn first, so smaller ones stay visible on top.
+
+### Colour of compressional quadrants
+
+- **Single colour**: pick any colour (black by default).
+- **By faulting type**, classified from the P, T and B axis plunges:
+  - thrust: red, T plunge ≥ 50°
+  - normal: blue, P plunge ≥ 60°
+  - strike-slip: green, B plunge ≥ 60°
+  - oblique: purple, everything else
+
+### Number events for the legend
+
+| Option | Meaning |
+|---|---|
+| *(checkbox in the title)* | Turns numbering on or off. When off, the legend has a single symbol (or one per faulting type). |
+| **Index order** | *By time* (oldest = 1) or *by magnitude* (largest = 1). |
+| **Legend text** | A template for each legend entry. Default: `{idx}   {date}   {mag_type} {mag:.1f}` → `12   2018-04-01   Mw 5.1`. |
+| **Show index labels on the map, size** | Index number next to each beachball, with a white outline, and its font size. |
+
+Fields you can use in **Legend text**:
+
+| Field | Example | Field | Example |
+|---|---|---|---|
+| `{idx}` | `12` | `{depth}` | `14.3` |
+| `{date}` | `2018-04-01` | `{lat}` / `{lon}` | `33.9` / `45.6` |
+| `{time}` | `08:57:31` | `{region}` | `IRAN-IRAQ BORDER REGION` |
+| `{mag}` | `5.1` | `{event_id}` | `C201804010857A` |
+| `{mag_type}` | `Mw` | `{mech}` | `Thrust` |
+
+Numbers can be formatted with Python format codes: `{mag:.1f}`, `{depth:.0f} km`, `{lat:.2f}`.
+Examples:
+
+```
+{idx}  {date}  Mw {mag:.1f}
+{idx}. {date} {time}  M{mag:.1f}  {depth:.0f} km  {region}
+```
+
+The per-event legend is limited to **1000 events**. Above that, the layer is still drawn but without a per-event legend, and you're asked to narrow the search.
+
+### Output
+
+| Option | Meaning |
+|---|---|
+| **Folder** | A GeoPackage and an `svg/` sub-folder with one beachball per event are written here. The default is `<project folder>/focal_mechanisms`. |
+| **Layer name** | Name of the new layer. Defaults to `Focal mechanisms <from> to <to>`. |
+
+All settings are remembered between sessions.
+
+## Output layer and attributes
+
+Each run creates a point layer in EPSG:4326 at the centroid location, stored in `<folder>/<layer name>.gpkg`.
+
+| Field | Description |
+|---|---|
+| `idx` | Index shown on the map and in the legend |
+| `event_id` | GCMT event name (e.g. `C201711121818A`) |
+| `time_utc`, `date` | Origin time (UTC) and date |
+| `lat`, `lon`, `depth_km` | Centroid position and depth |
+| `mag`, `mag_type` | Magnitude (Mw from the scalar moment) |
+| `mb`, `ms` | Body- and surface-wave magnitudes (database events only) |
+| `strike1`, `dip1`, `rake1`, `strike2`, `dip2`, `rake2` | The two nodal planes of the best double couple |
+| `mech_type` | Thrust / Normal / Strike-slip / Oblique |
+| `region` | Flinn–Engdahl region name |
+| `source` | `local` (database) or `earthscope` |
+| `svg_path` | The beachball SVG used for this event |
+
+Because the layer is an ordinary GeoPackage, you can filter it, open its attribute table, label it, export it, or use it in other tools.
+
+## Legend, print layout and JPG export
+
+The plugin doesn't create a finished map for you. You build your own layout, so you can add anything else you need (other layers, title, north arrow, inset maps, text, logos). The numbered entries come from the layer itself.
+
+1. **Project → New Print Layout…** and give it a name.
+2. **Add Item → Add Map**, then drag a rectangle. Adjust the extent with *Item Properties → Set Map Extent to Match Main Canvas*, or move the content with the *Move Item Content* tool.
+3. **Add Item → Add Legend**, then drag a rectangle. The focal mechanism layer appears with one entry per event: its beachball, index, date and magnitude.
+4. Customize the legend in *Item Properties*:
+   - **Legend items**: untick *Auto update* to remove other layers, rename the layer heading, or hide it (right-click it → *Hidden*).
+   - **Columns**: set the *Count* (e.g. 2–4) and tick *Split layers* so long lists break into several columns.
+   - **Fonts**: change font and size for item labels.
+   - **Symbol**: symbol width and height, and the maximum symbol size.
+5. Add anything else you need: a coordinate grid (*Map Item → Grids*), a scale bar, a north arrow, a title, or text.
+6. **Layout → Export as Image…**, choose **JPG** (or PNG/TIFF), then set the resolution (e.g. 300 dpi) and export. For PDF or SVG use *Export as PDF* or *Export as SVG*.
+
+If several events sit on top of each other, you can move single index labels on the main canvas with the *Move Label* tool. You can also change placement under *Layer Properties → Labels → Placement*.
+
+## Changing the style afterwards
+
+Everything the plugin sets up is normal QGIS styling (**Layer Properties → Symbology**):
+
+- **Legend text of a single entry:** double-click the label in the category list.
+- **Size:** change the data-defined size expression (the ε button next to *Size*), e.g. `scale_exp("mag", 5, 8, 2, 14, 2)` for a stronger increase.
+- **Colours:** compressional quadrants use the symbol's fill colour, and the outline uses its stroke colour. Both can be changed per category or for all categories at once (select them, right-click → *Change Color*).
+- **Index labels:** *Layer Properties → Labels*.
+
+To change the index order, or to switch numbering on or off, run the plugin again.
+
+## Database
+
+`data/world.1962.2026.csv` contains the **Global CMT** catalogue from 1962-03-07 to 2026-12-06 (70,146 events), converted from NDK format. It has one row per event. The main columns are:
+
+| Column | Meaning |
+|---|---|
+| `date`, `time` | Reference (hypocentre) date `yyyy/mm/dd` and time |
+| `Location` | Region name |
+| `Event` | GCMT event name |
+| `CENTROID_Latitude`, `CENTROID_Longitude`, `Depth` | Centroid position and depth (km) |
+| `Mb`, `Ms` | Body- and surface-wave magnitudes |
+| `Mrr` … `Mtp` | Moment tensor components (with errors) |
+| `T`, `N`, `P` (+ plunge, azimuth) | Principal axes |
+| `Scalar_moment` | Scalar moment (mantissa) |
+| `Strike1`, `Dip1`, `Rake1`, `Strike2`, `Dip2`, `Rake2` | Nodal planes of the best double couple |
+
+`data/world.1962.2026.exponents.csv` holds the power-of-ten exponent (dyne·cm) for each event. Together with `Scalar_moment` it gives M0 and Mw = ⅔·log10(M0) − 10.7.
+
+The CSV is sorted by date. A local CSV you use instead must have the same column names and also be sorted by date.
+
+**Cache location** (database and EarthScope downloads): `<QGIS profile>/cache/focal_mechanisms/`. Delete this folder to force a fresh download.
+
+## How it works
+
+1. **Collect events.** The database is read (downloaded or updated if needed), and events within the time range are kept. Requested dates before the database's first event or after its last event are fetched from EarthScope's yearly catalogue (`…/catalog/moment_tensor/<year>/events.json`, cached for 6 hours for recent years and 30 days for older years). Events are merged by GCMT event name, and the database always wins.
+2. **Filter** by area, magnitude and depth.
+3. **Draw the beachballs.** For each event, nodal plane 1 is projected onto the lower hemisphere (equal-area). The compressional quadrants are computed as polygons and written as an SVG. The SVG uses QGIS colour parameters, so its colours stay editable in QGIS.
+4. **Write a GeoPackage** and add it to the project with the chosen style.
+
+All of this runs as a background task, so QGIS stays responsive and you can cancel it.
+
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| Plugin not listed after installing | Enable *Show also experimental plugins* in the plugin manager settings, then restart QGIS. |
+| "Could not download the focal-mechanism database from GitHub" | Check your internet connection or proxy (*Settings → Options → Network*). After one successful download the cached copy is used offline. Alternatively, download `data/world.1962.2026.csv` and `data/world.1962.2026.exponents.csv` yourself and use *Local CSV file*. |
+| EarthScope download failed | The EarthScope service may be down. Try again later, or choose *Database only*. A previously cached copy is used if one exists. |
+| "No focal mechanisms match…" | Widen the area or time range, or relax the magnitude and depth filters. Remember the catalogue starts in 1962. |
+| Magnitudes look like mb/Ms instead of Mw | The `.exponents.csv` file is missing next to your local CSV. |
+| Beachballs missing after moving the project to another computer | The layer refers to SVG files by absolute path. Copy the output folder along with the project, or run the plugin again on the new computer. |
+| Labels overlap | Use larger spacing, a smaller label size, the *Move Label* tool, or turn off map labels and keep only the legend. |
+
+Messages and errors are written to **View → Panels → Log Messages → Focal Mechanisms**.
+
+## Repository layout
+
+```
+Focal-Mechanism/
+├── focal_mechanisms/          QGIS plugin (this folder is what goes in the ZIP)
+│   ├── __init__.py            plugin entry point
+│   ├── plugin.py              menu/toolbar, runs the task, adds the layer
+│   ├── dialog.py              user interface
+│   ├── task.py                background task: collect, filter, SVGs, GeoPackage
+│   ├── catalog.py             database download/reading, EarthScope client
+│   ├── beachball.py           beachball geometry and SVG
+│   ├── style.py               symbology, numbered legend, labels
+│   ├── metadata.txt
+│   └── icon.svg
+├── data/
+│   ├── world.1962.2026.csv            GCMT catalogue (database)
+│   └── world.1962.2026.exponents.csv  scalar-moment exponents
+├── LICENSE
+└── README.md
+```
+
+## Data credits and citation
+
+The focal mechanisms come from the **Global Centroid-Moment-Tensor (GCMT) Project**. If you publish maps made with this plugin, please cite:
+
+- Dziewonski, A. M., Chou, T.-A., & Woodhouse, J. H. (1981). Determination of earthquake source parameters from waveform data for studies of global and regional seismicity. *J. Geophys. Res.*, 86, 2825–2852. doi:10.1029/JB086iB04p02825
+- Ekström, G., Nettles, M., & Dziewonski, A. M. (2012). The global CMT project 2004–2010: Centroid-moment tensors for 13,017 earthquakes. *Phys. Earth Planet. Inter.*, 200–201, 1–9. doi:10.1016/j.pepi.2012.04.002
+
+Live updates are retrieved from the [EarthScope moment-tensor data product](https://data.earthscope.org/app/products/portal/moment_tensor/).
+
+## License
+
+Plugin code: [GNU GPL v3](LICENSE). The catalogue data remains subject to the terms of the GCMT project and EarthScope.
+
+Author: Nima Dolatabadi
