@@ -18,6 +18,7 @@ MIN_DATE = dt.date(FIRST_YEAR, 1, 1)
 GITHUB_REPO = "NimaDolatabadi/Focal-Mechanism"
 DB_NAME = "world.1962.2026.csv"
 DB_URL = "https://raw.githubusercontent.com/%s/main/data/{name}" % GITHUB_REPO
+DB_API_URL = "https://api.github.com/repos/%s/contents/data?ref=main" % GITHUB_REPO
 DB_CHECK_INTERVAL = 24 * 3600   # look for a newer database on GitHub at most once a day
 _NO_ERROR = getattr(QgsBlockingNetworkRequest, "NoError", None)
 if _NO_ERROR is None:
@@ -126,36 +127,27 @@ def cache_dir():
     return d
 
 
-def _download(url, path, feedback=None, progress=None):
-    """Download url to path using an ETag so unchanged files are not transferred again.
-    Returns 'downloaded' or 'unchanged'."""
-    etag_path = path + ".etag"
+def _get(url, feedback=None, progress=None):
     req = QNetworkRequest(QUrl(url))
     req.setRawHeader(b"User-Agent", b"QGIS-FocalMechanisms-plugin")
-    if os.path.exists(path) and os.path.exists(etag_path):
-        with open(etag_path, "rb") as f:
-            req.setRawHeader(b"If-None-Match", f.read().strip())
     net = QgsBlockingNetworkRequest()
     if progress is not None:
         net.downloadProgress.connect(progress)
     err = net.get(req, True, feedback)
     reply = net.reply()
     status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
-    if status == 304:
-        return "unchanged"
     if err != _NO_ERROR or status != 200:
         raise RuntimeError("%s (HTTP %s): %s" % (url, status, net.errorMessage()))
     data = bytes(reply.content())
     if not data:
-        raise RuntimeError("%s returned an empty file" % url)
-    with open(path + ".tmp", "wb") as f:
-        f.write(data)
-    os.replace(path + ".tmp", path)
-    etag = reply.rawHeader(b"ETag")
-    if etag:
-        with open(etag_path, "wb") as f:
-            f.write(bytes(etag))
-    return "downloaded"
+        raise RuntimeError("%s returned an empty response" % url)
+    return data
+
+
+def _remote_shas(feedback=None):
+    """{file name: git blob sha} of the data/ folder of the GitHub repository (one small API call)."""
+    listing = json.loads(_get(DB_API_URL, feedback).decode("utf-8"))
+    return {item["name"]: item["sha"] for item in listing if item.get("type") == "file"}
 
 
 def online_database_path():
@@ -164,24 +156,46 @@ def online_database_path():
 
 
 def ensure_online_database(feedback=None, log=None, progress=None):
-    """Make sure the GitHub database (CSV + exponents) is cached and reasonably fresh; return the CSV path."""
+    """Make sure the GitHub database (CSV + exponents) is cached and current; return the CSV path.
+
+    At most once a day the repository is asked for the files' git hashes; a file is downloaded
+    only if it is missing or its hash changed. Without internet a cached copy is used."""
     path = online_database_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    files = {DB_NAME: path, os.path.basename(exponents_path_for(DB_NAME)): exponents_path_for(path)}
     stamp = path + ".checked"
-    fresh = os.path.exists(path) and os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < DB_CHECK_INTERVAL
-    if fresh:
+    have_all = all(os.path.exists(p) for p in files.values())
+    if have_all and os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < DB_CHECK_INTERVAL:
         return path
     try:
-        for name, target in ((DB_NAME, path), (os.path.basename(exponents_path_for(DB_NAME)), exponents_path_for(path))):
-            r = _download(DB_URL.format(name=name), target, feedback, progress if name == DB_NAME else None)
+        try:
+            remote = _remote_shas(feedback)
+        except Exception as ex:   # noqa: BLE001 - API unavailable/rate limited: fall back to plain download
+            if have_all:
+                raise
+            remote = {}
             if log:
-                log("GitHub database %s: %s" % (name, r))
+                log("GitHub API unavailable (%s); downloading the database directly" % ex)
+        for name, target in files.items():
+            sha_file = target + ".sha"
+            local_sha = open(sha_file).read().strip() if os.path.exists(sha_file) else None
+            if os.path.exists(target) and remote.get(name) and remote[name] == local_sha:
+                continue
+            data = _get(DB_URL.format(name=name), feedback, progress if name == DB_NAME else None)
+            with open(target + ".tmp", "wb") as f:
+                f.write(data)
+            os.replace(target + ".tmp", target)
+            if remote.get(name):
+                with open(sha_file, "w") as f:
+                    f.write(remote[name])
+            if log:
+                log("Downloaded %s from GitHub (%.1f MB)" % (name, len(data) / 1e6))
         with open(stamp, "w") as f:
             f.write(str(time.time()))
     except Exception as ex:   # noqa: BLE001
-        if os.path.exists(path):
+        if have_all:
             if log:
-                log("Could not update the database from GitHub (%s); using the cached copy" % ex)
+                log("Could not check the database on GitHub (%s); using the cached copy" % ex)
             return path
         raise RuntimeError("Could not download the focal-mechanism database from GitHub: %s" % ex)
     return path
