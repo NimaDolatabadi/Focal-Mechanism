@@ -10,7 +10,7 @@ about=Select events by area (bounding box or polygon layer), time range (yyyy-mm
     LinkedIn: https://www.linkedin.com/in/nima-dolatabadi-72741786/
     YouTube: https://www.youtube.com/@nimadolatabadi7943
     Telegram: @GeoNiOS (https://t.me/GeoNiOS)
-version=0.2.1
+version=0.2.2
 author=Nima Dolatabadi
 email=syn_org939@rocketmail.com
 homepage=https://github.com/NimaDolatabadi/Focal-Mechanism
@@ -18,7 +18,8 @@ repository=https://github.com/NimaDolatabadi/Focal-Mechanism
 tracker=https://github.com/NimaDolatabadi/Focal-Mechanism/issues
 category=Vector
 tags=seismology,earthquake,focal mechanism,beachball,moment tensor,GCMT,EarthScope
-changelog=0.2.1 author and contact information
+changelog=0.2.2 licence file included in the plugin package
+    0.2.1 author and contact information
     0.2.0 database downloaded from GitHub; numbered per-event legend; dates before 1962 ignored
 experimental=True
 deprecated=False

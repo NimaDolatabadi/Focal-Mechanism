@@ -281,11 +281,11 @@ Focal-Mechanism/
 │   ├── beachball.py           beachball geometry and SVG
 │   ├── style.py               symbology, numbered legend, labels
 │   ├── metadata.txt
-│   └── icon.svg
+│   ├── icon.svg
+│   └── LICENSE                GNU GPL v3
 ├── data/
 │   ├── world.1962.2026.csv            GCMT catalogue (database)
 │   └── world.1962.2026.exponents.csv  scalar-moment exponents
-├── LICENSE
 └── README.md
 ```
 
@@ -300,7 +300,7 @@ Live updates are retrieved from the [EarthScope moment-tensor data product](http
 
 ## License
 
-Plugin code: [GNU GPL v3](LICENSE). The catalogue data remains subject to the terms of the GCMT project and EarthScope.
+Plugin code: [GNU GPL v3](focal_mechanisms/LICENSE). The catalogue data remains subject to the terms of the GCMT project and EarthScope.
 
 ## Author and contact
 
