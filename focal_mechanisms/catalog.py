@@ -10,6 +10,8 @@ from qgis.core import QgsApplication, QgsBlockingNetworkRequest
 from qgis.PyQt.QtCore import QUrl
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
+from .compat import HTTP_STATUS_ATTRIBUTE, NETWORK_NO_ERROR
+
 EARTHSCOPE_PORTAL = "https://data.earthscope.org/app/products/portal/moment_tensor/"
 EARTHSCOPE_YEAR_URL = "https://data.earthscope.org/app/products/portal/catalog/moment_tensor/{year}/events.json"
 FIRST_YEAR = 1962          # first year of the GCMT catalogue; earlier dates are ignored
@@ -20,9 +22,6 @@ DB_NAME = "world.1962.2026.csv"
 DB_URL = "https://raw.githubusercontent.com/%s/main/data/{name}" % GITHUB_REPO
 DB_API_URL = "https://api.github.com/repos/%s/contents/data?ref=main" % GITHUB_REPO
 DB_CHECK_INTERVAL = 24 * 3600   # look for a newer database on GitHub at most once a day
-_NO_ERROR = getattr(QgsBlockingNetworkRequest, "NoError", None)
-if _NO_ERROR is None:
-    _NO_ERROR = QgsBlockingNetworkRequest.ErrorCode.NoError
 
 
 class Event:
@@ -135,8 +134,8 @@ def _get(url, feedback=None, progress=None):
         net.downloadProgress.connect(progress)
     err = net.get(req, True, feedback)
     reply = net.reply()
-    status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
-    if err != _NO_ERROR or status != 200:
+    status = reply.attribute(HTTP_STATUS_ATTRIBUTE)
+    if err != NETWORK_NO_ERROR or status != 200:
         raise RuntimeError("%s (HTTP %s): %s" % (url, status, net.errorMessage()))
     data = bytes(reply.content())
     if not data:
@@ -216,8 +215,8 @@ def fetch_earthscope_year(year, feedback=None, log=None):
     req.setRawHeader(b"User-Agent", b"QGIS-FocalMechanisms-plugin")
     net = QgsBlockingNetworkRequest()
     err = net.get(req, True, feedback)
-    if err != _NO_ERROR:
-        status = net.reply().attribute(QNetworkRequest.HttpStatusCodeAttribute)
+    if err != NETWORK_NO_ERROR:
+        status = net.reply().attribute(HTTP_STATUS_ATTRIBUTE)
         if status == 404:
             if log:
                 log("EarthScope has no catalogue for %d" % year)

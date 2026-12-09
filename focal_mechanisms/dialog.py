@@ -2,8 +2,7 @@
 import datetime as dt
 import os
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsMapLayerProxyModel,
-                       QgsProject, QgsRectangle, QgsSettings)
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject, QgsRectangle, QgsSettings)
 from qgis.gui import QgsColorButton, QgsExtentWidget, QgsFileWidget, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QDate, Qt
 from qgis.PyQt.QtGui import QColor
@@ -12,6 +11,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateEdit, 
                                  QLineEdit, QRadioButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from . import catalog
+from .compat import EXTENT_EXPANDED_STYLE, FILE_WIDGET_DIRECTORY, POLYGON_LAYER_FILTER
 from .style import DEFAULT_LEGEND_TEMPLATE, TEMPLATE_FIELDS, UNITS, check_template
 from .task import SOURCE_EARTHSCOPE, SOURCE_LOCAL, SOURCE_LOCAL_PLUS
 
@@ -48,7 +48,7 @@ class FocalDialog(QDialog):
         # --- data source
         g = QGroupBox("Focal mechanism database")
         f = QFormLayout(g)
-        f.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.db_mode = QComboBox()
         self.db_mode.addItem("Online database from GitHub (downloaded once, then cached)", "github")
         self.db_mode.addItem("Local CSV file", "local")
@@ -63,7 +63,7 @@ class FocalDialog(QDialog):
         f.addRow("", db_link)
         self.coverage = QLabel("")
         self.coverage.setWordWrap(True)
-        self.coverage.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.coverage.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         f.addRow(self.coverage)
         self.source = QComboBox()
         self.source.addItem("Database; fetch dates it does not cover from EarthScope", SOURCE_LOCAL_PLUS)
@@ -96,7 +96,7 @@ class FocalDialog(QDialog):
         # --- area
         g = QGroupBox("Area")
         v = QVBoxLayout(g)
-        self.extent = QgsExtentWidget(g, QgsExtentWidget.ExpandedStyle)
+        self.extent = QgsExtentWidget(g, EXTENT_EXPANDED_STYLE)
         canvas = self.iface.mapCanvas()
         self.extent.setOriginalExtent(QgsRectangle(-180, -90, 180, 90), WGS84)
         self.extent.setCurrentExtent(canvas.extent(), canvas.mapSettings().destinationCrs())
@@ -112,7 +112,7 @@ class FocalDialog(QDialog):
         hp = QHBoxLayout()
         self.use_poly = QCheckBox("Use polygon layer instead")
         self.poly = QgsMapLayerComboBox()
-        self.poly.setFilters(QgsMapLayerProxyModel.PolygonLayer)
+        self.poly.setFilters(POLYGON_LAYER_FILTER)
         self.poly_sel = QCheckBox("Selected features only")
         hp.addWidget(self.use_poly)
         hp.addWidget(self.poly, 1)
@@ -190,12 +190,12 @@ class FocalDialog(QDialog):
         self.numbered = QGroupBox("Number events for the legend (print layouts / JPG export)")
         self.numbered.setCheckable(True)
         f = QFormLayout(self.numbered)
-        f.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         expl = QLabel("Each beachball gets an index; the layer's legend lists one entry per event. Add a "
                       "Legend item to your own print layout and these entries appear there. Entries, "
                       "fonts and columns stay editable in the layout and in Layer Properties.")
         expl.setWordWrap(True)
-        expl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        expl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         f.addRow(expl)
         self.index_order = QComboBox()
         self.index_order.addItem("By time (oldest = 1)", "time")
@@ -209,7 +209,7 @@ class FocalDialog(QDialog):
         f.addRow("Legend text", self.legend_template)
         fields = QLabel("Fields: " + TEMPLATE_FIELDS)
         fields.setWordWrap(True)
-        fields.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        fields.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         f.addRow(fields)
         hl = QHBoxLayout()
         self.show_labels = QCheckBox("Show index labels on the map, size")
@@ -225,7 +225,7 @@ class FocalDialog(QDialog):
         g = QGroupBox("Output")
         f = QFormLayout(g)
         self.out_dir = QgsFileWidget()
-        self.out_dir.setStorageMode(QgsFileWidget.GetDirectory)
+        self.out_dir.setStorageMode(FILE_WIDGET_DIRECTORY)
         f.addRow("Folder", self.out_dir)
         f.addRow("", QLabel("A GeoPackage and an svg/ folder of beachballs are written here."))
         self.layer_name = QLineEdit()
@@ -235,15 +235,15 @@ class FocalDialog(QDialog):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for combo in body.findChildren(QComboBox):
-            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(12)
         scroll.setWidget(body)
         outer = QVBoxLayout(self)
         outer.addWidget(scroll)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Close)
-        bb.button(QDialogButtonBox.Ok).setText("Plot")
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Close)
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Plot")
         bb.accepted.connect(self._run)
         bb.rejected.connect(self.reject)
         outer.addWidget(bb)

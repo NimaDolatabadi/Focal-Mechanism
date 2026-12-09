@@ -39,11 +39,11 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 - **Colour:** one colour, or by faulting type (thrust, normal, strike-slip, oblique).
 - **Numbered legend:** each event gets an index next to its beachball. The legend lists one entry per event, e.g. `12   2018-04-01   Mw 5.1`, and you can choose the format.
 - **Results are saved to disk:** a GeoPackage plus SVG beachballs, so the layer stays in your project after you save and reopen it.
-- **No extra Python packages:** no obspy and no matplotlib. Works on Windows, macOS and Linux.
+- **No extra Python packages:** no obspy and no matplotlib. Works on Windows, macOS and Linux, in QGIS 3 (Qt5) and QGIS 4 (Qt6).
 
 ## Requirements
 
-- QGIS **3.16 or newer** (developed and tested on QGIS 3.44 LTR).
+- QGIS **3.16 – 3.x** (Qt5) or **QGIS 4.x** (Qt6). The plugin declares `supportsQt6=True`. It is tested on QGIS 3.44 LTR, and its Qt6 compatibility is checked against PyQt6.
 - Internet access the first time, to download the database (~25 MB). Also needed whenever EarthScope data is required. After that the cached database works offline.
 
 ## Installation
@@ -280,6 +280,7 @@ Focal-Mechanism/
 │   ├── catalog.py             database download/reading, EarthScope client
 │   ├── beachball.py           beachball geometry and SVG
 │   ├── style.py               symbology, numbered legend, labels
+│   ├── compat.py              enum names for QGIS 3 (Qt5) and QGIS 4 (Qt6)
 │   ├── metadata.txt
 │   ├── icon.svg
 │   └── LICENSE                GNU GPL v3

@@ -1,10 +1,10 @@
 """QGIS plugin entry point."""
 import os
 
-from qgis.core import Qgis, QgsApplication, QgsProject, QgsVectorLayer
+from qgis.core import QgsApplication, QgsProject, QgsVectorLayer
 from qgis.PyQt.QtGui import QIcon
-from qgis.PyQt.QtWidgets import QAction
 
+from .compat import MSG_CRITICAL, QAction
 from .dialog import FocalDialog
 from .style import apply_style
 from .task import FocalTask, log
@@ -52,7 +52,7 @@ class FocalMechanismsPlugin:
         bar = self.iface.messageBar()
         if not ok:
             if task.error:
-                log(task.error, Qgis.Critical)
+                log(task.error, MSG_CRITICAL)
                 bar.pushCritical("Focal Mechanisms", task.error.splitlines()[0] + " (details in the log)")
             else:
                 bar.pushWarning("Focal Mechanisms", "Cancelled.")

@@ -6,7 +6,9 @@ plugin needs no extra Python packages (no obspy / matplotlib).
 """
 import math
 
-from qgis.core import QgsGeometry, QgsPointXY, QgsWkbTypes
+from qgis.core import QgsGeometry, QgsPointXY
+
+from .compat import GEOMETRY_POLYGON
 
 _N_CIRCLE = 180   # vertices of the outer circle
 _N_ARC = 90       # vertices of each nodal-plane arc
@@ -116,7 +118,7 @@ def mechanism_type(strike, dip, rake):
 def _path(geom, cx, cy, rad):
     parts, polys = [], []
     for g in geom.asGeometryCollection():      # drops stray points/lines from overlay ops
-        if g.type() == QgsWkbTypes.PolygonGeometry:
+        if g.type() == GEOMETRY_POLYGON:
             polys.extend(g.asMultiPolygon() if g.isMultipart() else [g.asPolygon()])
     for poly in polys:
         for ring in poly:

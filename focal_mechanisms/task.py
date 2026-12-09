@@ -3,14 +3,15 @@ import datetime as dt
 import os
 import re
 
-from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransformContext, QgsFeature,
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransformContext, QgsFeature,
                        QgsFeedback, QgsField, QgsFields, QgsGeometry, QgsMessageLog, QgsPoint, QgsPointXY,
                        QgsTask,
-                       QgsVectorFileWriter, QgsWkbTypes)
-from qgis.PyQt.QtCore import QDateTime, Qt, QVariant
+                       QgsVectorFileWriter)
+from qgis.PyQt.QtCore import QDateTime, QTimeZone, QVariant
 
 from . import catalog
 from .beachball import beachball_svg, mechanism_type
+from .compat import MSG_INFO, TASK_CAN_CANCEL, WKB_POINT, WRITER_NO_ERROR
 
 LOG_TAG = "Focal Mechanisms"
 SOURCE_LOCAL_PLUS = 0     # local CSV, fetch dates it does not cover from EarthScope
@@ -18,7 +19,7 @@ SOURCE_LOCAL = 1          # local CSV only
 SOURCE_EARTHSCOPE = 2     # EarthScope only
 
 
-def log(msg, level=Qgis.Info):
+def log(msg, level=MSG_INFO):
     QgsMessageLog.logMessage(msg, LOG_TAG, level)
 
 
@@ -54,7 +55,7 @@ class FocalTask(QgsTask):
     or None, polygon_wkt (EPSG:4326) or None, mag_min, mag_max, depth_min, depth_max, out_dir, layer_name."""
 
     def __init__(self, params, on_done):
-        super().__init__("Focal mechanisms: %s → %s" % (params["start"], params["end"]), QgsTask.CanCancel)
+        super().__init__("Focal mechanisms: %s → %s" % (params["start"], params["end"]), TASK_CAN_CANCEL)
         self.p = params
         self.on_done = on_done
         self.gpkg_path = None
@@ -184,10 +185,10 @@ class FocalTask(QgsTask):
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
             opts.layerName = "focal_mechanisms"
-            writer = QgsVectorFileWriter.create(gpkg, fields, QgsWkbTypes.Point,
+            writer = QgsVectorFileWriter.create(gpkg, fields, WKB_POINT,
                                                 QgsCoordinateReferenceSystem("EPSG:4326"),
                                                 QgsCoordinateTransformContext(), opts)
-            if writer.hasError() != QgsVectorFileWriter.NoError:
+            if writer.hasError() != WRITER_NO_ERROR:
                 raise RuntimeError(writer.errorMessage())
 
             for i, e in enumerate(events):
@@ -204,7 +205,7 @@ class FocalTask(QgsTask):
                 f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(e.x if e.x is not None else e.lon, e.lat)))
                 t = e.time
                 qdt = QDateTime.fromString(t.strftime("%Y-%m-%dT%H:%M:%S"), "yyyy-MM-ddTHH:mm:ss")
-                qdt.setTimeSpec(Qt.UTC)
+                qdt.setTimeZone(QTimeZone(b"UTC"))
                 f.setAttributes([i + 1, e.event_id, qdt, t.strftime("%Y-%m-%d"), e.lat, e.lon, e.depth, e.mw,
                                  e.mag_type, e.mb, e.ms, e.strike1, e.dip1, e.rake1, e.strike2, e.dip2,
                                  e.rake2, mechanism_type(e.strike1, e.dip1, e.rake1), e.region[:64],

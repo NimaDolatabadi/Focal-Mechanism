@@ -1,7 +1,7 @@
 """Symbology for the focal-mechanism layer."""
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, QgsMarkerSymbol, QgsPalLayerSettings,
                        QgsProperty, QgsRendererCategory, QgsSingleSymbolRenderer, QgsSvgMarkerSymbolLayer,
-                       QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat, QgsUnitTypes,
+                       QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat,
                        QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtGui import QColor, QFont
 
@@ -20,6 +20,7 @@ def _unit(label):
         if lab == label:
             if hasattr(Qgis, "RenderUnit"):
                 return getattr(Qgis.RenderUnit, new)
+            from qgis.core import QgsUnitTypes   # QGIS < 3.30
             return getattr(QgsUnitTypes, old)
     raise ValueError(label)
 
