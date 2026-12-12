@@ -24,7 +24,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 12. [Repository layout](#repository-layout)
 13. [Data credits and citation](#data-credits-and-citation)
 14. [License](#license)
-15. [Author and contact](#author-and-contact)
+15. [Author](#author)
 
 ---
 
@@ -303,14 +303,8 @@ Live updates are retrieved from the [EarthScope moment-tensor data product](http
 
 Plugin code: [GNU GPL v3](focal_mechanisms/LICENSE). The catalogue data remains subject to the terms of the GCMT project and EarthScope.
 
-## Author and contact
+## Author
 
 **Nima Dolatabadi**
-
-- Email: [syn_org939@rocketmail.com](mailto:syn_org939@rocketmail.com)
-- GitHub: [NimaDolatabadi](https://github.com/NimaDolatabadi)
-- LinkedIn: [nima-dolatabadi](https://www.linkedin.com/in/nima-dolatabadi-72741786/)
-- YouTube: [@nimadolatabadi7943](https://www.youtube.com/@nimadolatabadi7943)
-- Telegram: [@GeoNiOS](https://t.me/GeoNiOS)
 
 Bug reports and feature requests: [GitHub issues](https://github.com/NimaDolatabadi/Focal-Mechanism/issues).
