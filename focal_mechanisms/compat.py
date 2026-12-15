@@ -4,8 +4,8 @@ QGIS 4 / PyQt6 only accept fully scoped enum names (e.g. ``QgsTask.Flag.CanCance
 and several QGIS enums moved to the ``Qgis`` namespace. Each constant below tries
 the newest spelling first and falls back to older ones.
 """
-from qgis.core import (Qgis, QgsBlockingNetworkRequest, QgsMapLayerProxyModel, QgsTask, QgsVectorFileWriter,
-                       QgsWkbTypes)
+from qgis.core import (Qgis, QgsBlockingNetworkRequest, QgsMapLayerProxyModel, QgsPalLayerSettings, QgsTask,
+                       QgsVectorFileWriter, QgsWkbTypes)
 from qgis.gui import QgsExtentWidget, QgsFileWidget
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
@@ -42,3 +42,6 @@ FILE_WIDGET_DIRECTORY = _first((QgsFileWidget, "StorageMode.GetDirectory"), (Qgs
 EXTENT_EXPANDED_STYLE = _first((QgsExtentWidget, "WidgetStyle.ExpandedStyle"), (QgsExtentWidget, "ExpandedStyle"))
 MSG_INFO = _first((Qgis, "MessageLevel.Info"), (Qgis, "Info"))
 MSG_CRITICAL = _first((Qgis, "MessageLevel.Critical"), (Qgis, "Critical"))
+LABEL_AROUND_POINT = _first((Qgis, "LabelPlacement.OrderedPositionsAroundPoint"),
+                            (QgsPalLayerSettings, "Placement.OrderedPositionsAroundPoint"),
+                            (QgsPalLayerSettings, "OrderedPositionsAroundPoint"))

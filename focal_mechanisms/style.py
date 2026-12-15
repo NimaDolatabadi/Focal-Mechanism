@@ -5,6 +5,8 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, Qg
                        QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtGui import QColor, QFont
 
+from .compat import LABEL_AROUND_POINT
+
 MECH_COLORS = {"Thrust": "#c0392b", "Normal": "#1f5fbf", "Strike-slip": "#2e8b57", "Oblique": "#7d3c98"}
 
 # label -> (Qgis.RenderUnit name, legacy QgsUnitTypes name)
@@ -106,10 +108,7 @@ def apply_labels(layer, font_size=8.0):
     pal = QgsPalLayerSettings()
     pal.fieldName = "idx"
     pal.setFormat(fmt)
-    if hasattr(Qgis, "LabelPlacement"):
-        pal.placement = Qgis.LabelPlacement.OrderedPositionsAroundPoint
-    else:
-        pal.placement = QgsPalLayerSettings.OrderedPositionsAroundPoint
+    pal.placement = LABEL_AROUND_POINT
     pal.dist = 0.3
     pal.displayAll = True                # every index must be visible for the legend to be usable
     layer.setLabeling(QgsVectorLayerSimpleLabeling(pal))

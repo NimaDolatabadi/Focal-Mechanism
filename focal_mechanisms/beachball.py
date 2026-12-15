@@ -105,7 +105,10 @@ def mechanism_type(strike, dip, rake):
     t = _unit((n[0] + d[0], n[1] + d[1], n[2] + d[2]))
     p = _unit((n[0] - d[0], n[1] - d[1], n[2] - d[2]))
     b = _cross(n, d)
-    pl = lambda v: math.degrees(math.asin(min(1.0, abs(v[2]))))
+
+    def pl(v):
+        return math.degrees(math.asin(min(1.0, abs(v[2]))))
+
     if pl(t) >= 50:
         return "Thrust"
     if pl(p) >= 60:

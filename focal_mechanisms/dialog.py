@@ -1,5 +1,4 @@
 """Main dialog."""
-import datetime as dt
 import os
 
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject, QgsRectangle, QgsSettings)

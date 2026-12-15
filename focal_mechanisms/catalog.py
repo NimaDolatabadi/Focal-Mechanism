@@ -57,7 +57,7 @@ def local_coverage(csv_path):
         f.seek(0, os.SEEK_END)
         size = f.tell()
         f.seek(max(0, size - 4096))
-        tail = [l for l in f.read().decode("latin-1").splitlines() if l.strip()]
+        tail = [line for line in f.read().decode("latin-1").splitlines() if line.strip()]
         last = next(csv.reader([tail[-1]]))
     return _parse_dt(first[1], first[2]), _parse_dt(last[1], last[2])
 
