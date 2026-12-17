@@ -73,6 +73,23 @@ def test_local_coverage(catalogue):
     assert catalog.local_coverage(catalogue) == (dt.datetime(2000, 1, 1), dt.datetime(2002, 12, 31, 12))
 
 
+def test_local_coverage_finds_columns_by_name(tmp_path):
+    """Columns in another order still work, as they do for load_local (issue #5)."""
+    path = tmp_path / "reordered.csv"
+    path.write_text("Event,time,Depth,date\n"
+                    "A,01:02:03.0,10,1990/05/06\n"
+                    "B,23:59:59.0,20,1999/12/31\n")
+    assert catalog.local_coverage(str(path)) == (dt.datetime(1990, 5, 6, 1, 2, 3),
+                                                 dt.datetime(1999, 12, 31, 23, 59, 59))
+
+
+def test_local_coverage_reports_missing_columns(tmp_path):
+    path = tmp_path / "bad.csv"
+    path.write_text("Event,Depth\nA,10\n")
+    with pytest.raises(ValueError, match="missing columns: date, time"):
+        catalog.local_coverage(str(path))
+
+
 @pytest.mark.parametrize("start, end, expected", [
     ((2001, 1, 1), (2001, 12, 31), []),
     ((1999, 1, 1), (2001, 1, 1), [((1999, 1, 1), (2000, 1, 1))]),

@@ -34,6 +34,9 @@ class Event:
 
 
 def moment_to_mw(m0_dyne_cm):
+    """Hanks & Kanamori (1979) moment magnitude, M0 in dyne-cm.
+
+    GCMT publishes 2/3 * (log10(M0) - 16.1), which is about 0.03 lower; see the README (Database)."""
     return 2.0 / 3.0 * math.log10(m0_dyne_cm) - 10.7
 
 
@@ -52,14 +55,18 @@ def exponents_path_for(csv_path):
 def local_coverage(csv_path):
     """(first, last) event datetime of a date-sorted CSV, read from its head and tail only."""
     with open(csv_path, "rb") as f:
-        f.readline()
+        hdr = [h.strip() for h in next(csv.reader([f.readline().decode("latin-1")]))]
+        missing = [n for n in ("date", "time") if n not in hdr]
+        if missing:
+            raise ValueError("CSV is missing columns: " + ", ".join(missing))
+        di, ti = hdr.index("date"), hdr.index("time")
         first = next(csv.reader([f.readline().decode("latin-1")]))
         f.seek(0, os.SEEK_END)
         size = f.tell()
         f.seek(max(0, size - 4096))
         tail = [line for line in f.read().decode("latin-1").splitlines() if line.strip()]
         last = next(csv.reader([tail[-1]]))
-    return _parse_dt(first[1], first[2]), _parse_dt(last[1], last[2])
+    return _parse_dt(first[di], first[ti]), _parse_dt(last[di], last[ti])
 
 
 _LOCAL_CACHE = {}

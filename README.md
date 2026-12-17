@@ -47,7 +47,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 
 ## Requirements
 
-- QGIS **3.16 – 3.x** (Qt5) or **QGIS 4.x** (Qt6). The plugin declares `supportsQt6=True`. It is tested on QGIS 3.44 LTR, and its Qt6 compatibility is checked against PyQt6.
+- QGIS **3.16 – 3.x** (Qt5) or **QGIS 4.x** (Qt6). The plugin declares `supportsQt6=True`. The automated tests run on QGIS 3.40 and 3.44 (Qt5) and QGIS 4.4 (Qt6), see [Running the tests](#running-the-tests).
 - Internet access the first time, to download the database (~25 MB). Also needed whenever EarthScope data is required. After that the cached database works offline.
 
 ## Installation
@@ -57,8 +57,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 1. Download **`focal_mechanisms.zip`** from the [latest release](https://github.com/NimaDolatabadi/Focal-Mechanism/releases/latest). Don't unzip it.
 2. In QGIS open **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP and click **Install Plugin**.
-4. The plugin is marked *experimental*. If you can't find it, tick **Settings → Show also experimental plugins** in the same window.
-5. Open it from **Vector → Focal Mechanisms → Plot Focal Mechanisms…** or from the beachball button on the toolbar.
+4. Open it from **Vector → Focal Mechanisms → Plot Focal Mechanisms…** or from the beachball button on the toolbar.
 
 ### From source (for development)
 
@@ -264,6 +263,8 @@ To change the index order, switch numbering on or off, or add the principal axes
 
 `data/world.1962.2026.exponents.csv` holds the power-of-ten exponent (dyne·cm) for each event. Together with `Scalar_moment` it gives M0 and Mw = ⅔·log10(M0) − 10.7.
 
+**Mw differs slightly from GCMT's own value.** The plugin uses the original moment-magnitude formula of Hanks & Kanamori (1979), Mw = ⅔·log10(M0) − 10.7. The Global CMT project uses Mw = ⅔·(log10(M0) − 16.1), i.e. a constant of 10.733. So every Mw in the plugin is about **0.03 higher** than the one GCMT publishes. For example, for the 2017-11-12 Iran–Iraq border earthquake (C201711121818A, M0 = 1.596 × 10²⁷ dyne·cm) the plugin gives Mw 7.44 and GCMT 7.40. This is well below the uncertainty of the magnitude, but keep it in mind when you compare magnitudes with the GCMT website or filter at an exact threshold. Events fetched from EarthScope keep the magnitude EarthScope reports.
+
 The CSV is sorted by date. A local CSV you use instead must have the same column names and also be sorted by date.
 
 **Cache location** (database and EarthScope downloads): `<QGIS profile>/cache/focal_mechanisms/`. Delete this folder to force a fresh download.
@@ -281,7 +282,7 @@ All of this runs as a background task, so QGIS stays responsive and you can canc
 
 | Problem | Solution |
 |---|---|
-| Plugin not listed after installing | Enable *Show also experimental plugins* in the plugin manager settings, then restart QGIS. |
+| Plugin not in the Vector menu after installing | In **Plugins → Manage and Install Plugins… → Installed**, make sure *Focal Mechanisms* is ticked, then restart QGIS. |
 | "Could not download the focal-mechanism database from GitHub" | Check your internet connection or proxy (*Settings → Options → Network*). After one successful download the cached copy is used offline. Alternatively, download `data/world.1962.2026.csv` and `data/world.1962.2026.exponents.csv` yourself and use *Local CSV file*. |
 | EarthScope download failed | The EarthScope service may be down. Try again later, or choose *Database only*. A previously cached copy is used if one exists. |
 | "No focal mechanisms match…" | Widen the area or time range, or relax the magnitude and depth filters. Remember the catalogue starts in 1962. |
@@ -337,6 +338,8 @@ The focal mechanisms come from the **Global Centroid-Moment-Tensor (GCMT) Projec
 
 - Dziewonski, A. M., Chou, T.-A., & Woodhouse, J. H. (1981). Determination of earthquake source parameters from waveform data for studies of global and regional seismicity. *J. Geophys. Res.*, 86, 2825–2852. doi:10.1029/JB086iB04p02825
 - Ekström, G., Nettles, M., & Dziewonski, A. M. (2012). The global CMT project 2004–2010: Centroid-moment tensors for 13,017 earthquakes. *Phys. Earth Planet. Inter.*, 200–201, 1–9. doi:10.1016/j.pepi.2012.04.002
+
+The moment magnitude follows Hanks, T. C., & Kanamori, H. (1979). A moment magnitude scale. *J. Geophys. Res.*, 84(B5), 2348–2350. doi:10.1029/JB084iB05p02348
 
 Live updates are retrieved from the [EarthScope moment-tensor data product](https://data.earthscope.org/app/products/portal/moment_tensor/).
 
