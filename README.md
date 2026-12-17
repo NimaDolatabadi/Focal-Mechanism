@@ -47,7 +47,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 
 ## Requirements
 
-- QGIS **3.16 – 3.x** (Qt5) or **QGIS 4.x** (Qt6). The plugin declares `supportsQt6=True`. It is tested on QGIS 3.44 LTR, and its Qt6 compatibility is checked against PyQt6.
+- QGIS **3.16 – 3.x** (Qt5) or **QGIS 4.x** (Qt6). The plugin declares `supportsQt6=True`. The automated tests run on QGIS 3.40 and 3.44 (Qt5) and QGIS 4.4 (Qt6), see [Running the tests](#running-the-tests).
 - Internet access the first time, to download the database (~25 MB). Also needed whenever EarthScope data is required. After that the cached database works offline.
 
 ## Installation
@@ -57,8 +57,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 1. Download **`focal_mechanisms.zip`** from the [latest release](https://github.com/NimaDolatabadi/Focal-Mechanism/releases/latest). Don't unzip it.
 2. In QGIS open **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP and click **Install Plugin**.
-4. The plugin is marked *experimental*. If you can't find it, tick **Settings → Show also experimental plugins** in the same window.
-5. Open it from **Vector → Focal Mechanisms → Plot Focal Mechanisms…** or from the beachball button on the toolbar.
+4. Open it from **Vector → Focal Mechanisms → Plot Focal Mechanisms…** or from the beachball button on the toolbar.
 
 ### From source (for development)
 
@@ -281,7 +280,7 @@ All of this runs as a background task, so QGIS stays responsive and you can canc
 
 | Problem | Solution |
 |---|---|
-| Plugin not listed after installing | Enable *Show also experimental plugins* in the plugin manager settings, then restart QGIS. |
+| Plugin not in the Vector menu after installing | In **Plugins → Manage and Install Plugins… → Installed**, make sure *Focal Mechanisms* is ticked, then restart QGIS. |
 | "Could not download the focal-mechanism database from GitHub" | Check your internet connection or proxy (*Settings → Options → Network*). After one successful download the cached copy is used offline. Alternatively, download `data/world.1962.2026.csv` and `data/world.1962.2026.exponents.csv` yourself and use *Local CSV file*. |
 | EarthScope download failed | The EarthScope service may be down. Try again later, or choose *Database only*. A previously cached copy is used if one exists. |
 | "No focal mechanisms match…" | Widen the area or time range, or relax the magnitude and depth filters. Remember the catalogue starts in 1962. |
