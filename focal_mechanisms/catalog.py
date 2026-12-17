@@ -34,6 +34,9 @@ class Event:
 
 
 def moment_to_mw(m0_dyne_cm):
+    """Hanks & Kanamori (1979) moment magnitude, M0 in dyne-cm.
+
+    GCMT publishes 2/3 * (log10(M0) - 16.1), which is about 0.03 lower; see the README (Database)."""
     return 2.0 / 3.0 * math.log10(m0_dyne_cm) - 10.7
 
 

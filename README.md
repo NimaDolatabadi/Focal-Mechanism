@@ -263,6 +263,8 @@ To change the index order, switch numbering on or off, or add the principal axes
 
 `data/world.1962.2026.exponents.csv` holds the power-of-ten exponent (dyne·cm) for each event. Together with `Scalar_moment` it gives M0 and Mw = ⅔·log10(M0) − 10.7.
 
+**Mw differs slightly from GCMT's own value.** The plugin uses the original moment-magnitude formula of Hanks & Kanamori (1979), Mw = ⅔·log10(M0) − 10.7. The Global CMT project uses Mw = ⅔·(log10(M0) − 16.1), i.e. a constant of 10.733. So every Mw in the plugin is about **0.03 higher** than the one GCMT publishes. For example, for the 2017-11-12 Iran–Iraq border earthquake (C201711121818A, M0 = 1.596 × 10²⁷ dyne·cm) the plugin gives Mw 7.44 and GCMT 7.40. This is well below the uncertainty of the magnitude, but keep it in mind when you compare magnitudes with the GCMT website or filter at an exact threshold. Events fetched from EarthScope keep the magnitude EarthScope reports.
+
 The CSV is sorted by date. A local CSV you use instead must have the same column names and also be sorted by date.
 
 **Cache location** (database and EarthScope downloads): `<QGIS profile>/cache/focal_mechanisms/`. Delete this folder to force a fresh download.
@@ -336,6 +338,8 @@ The focal mechanisms come from the **Global Centroid-Moment-Tensor (GCMT) Projec
 
 - Dziewonski, A. M., Chou, T.-A., & Woodhouse, J. H. (1981). Determination of earthquake source parameters from waveform data for studies of global and regional seismicity. *J. Geophys. Res.*, 86, 2825–2852. doi:10.1029/JB086iB04p02825
 - Ekström, G., Nettles, M., & Dziewonski, A. M. (2012). The global CMT project 2004–2010: Centroid-moment tensors for 13,017 earthquakes. *Phys. Earth Planet. Inter.*, 200–201, 1–9. doi:10.1016/j.pepi.2012.04.002
+
+The moment magnitude follows Hanks, T. C., & Kanamori, H. (1979). A moment magnitude scale. *J. Geophys. Res.*, 84(B5), 2348–2350. doi:10.1029/JB084iB05p02348
 
 Live updates are retrieved from the [EarthScope moment-tensor data product](https://data.earthscope.org/app/products/portal/moment_tensor/).
 
