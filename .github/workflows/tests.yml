@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: QGIS ${{ matrix.qgis }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.x builds use Qt5, 4.x builds use Qt6
+        qgis: ["3.40", "3.44", "4.4"]
+    container:
+      image: qgis/qgis:${{ matrix.qgis }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pytest
+        run: |
+          python3 -m pytest --version 2>/dev/null || {
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends python3-pytest
+          }
+
+      - name: QGIS version
+        run: python3 -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+
+      - name: Run tests
+        run: python3 -m pytest tests -v -p no:cacheprovider
