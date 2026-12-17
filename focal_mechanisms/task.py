@@ -10,7 +10,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransformConte
 from qgis.PyQt.QtCore import QDateTime, QTimeZone, QVariant
 
 from . import catalog
-from .beachball import beachball_svg, mechanism_type
+from .beachball import beachball_svg, mechanism_type, principal_axes, trend_plunge
 from .compat import MSG_INFO, TASK_CAN_CANCEL, WKB_POINT, WRITER_NO_ERROR
 
 LOG_TAG = "Focal Mechanisms"
@@ -38,7 +38,9 @@ FIELDS = [("idx", "int", 0), ("event_id", "str", 20), ("time_utc", "datetime", 0
           ("lon", "float", 0), ("depth_km", "float", 0), ("mag", "float", 0), ("mag_type", "str", 4),
           ("mb", "float", 0), ("ms", "float", 0), ("strike1", "float", 0), ("dip1", "float", 0),
           ("rake1", "float", 0), ("strike2", "float", 0), ("dip2", "float", 0), ("rake2", "float", 0),
-          ("mech_type", "str", 12), ("region", "str", 64), ("source", "str", 12), ("svg_path", "str", 254)]
+          ("mech_type", "str", 12), ("p_trend", "float", 0), ("p_plunge", "float", 0), ("t_trend", "float", 0),
+          ("t_plunge", "float", 0), ("b_trend", "float", 0), ("b_plunge", "float", 0),
+          ("region", "str", 64), ("source", "str", 12), ("svg_path", "str", 254)]
 
 
 class _Feedback(QgsFeedback):
@@ -52,7 +54,8 @@ class _Feedback(QgsFeedback):
 
 class FocalTask(QgsTask):
     """params: csv_path, source, start (date), end (date), extent (xmin,ymin,xmax,ymax in EPSG:4326)
-    or None, polygon_wkt (EPSG:4326) or None, mag_min, mag_max, depth_min, depth_max, out_dir, layer_name."""
+    or None, polygon_wkt (EPSG:4326) or None, mag_min, mag_max, depth_min, depth_max, out_dir, layer_name,
+    axes ("" | "pt" | "ptb": principal axes drawn on the beachballs)."""
 
     def __init__(self, params, on_done):
         super().__init__("Focal mechanisms: %s → %s" % (params["start"], params["end"]), TASK_CAN_CANCEL)
@@ -197,10 +200,12 @@ class FocalTask(QgsTask):
                     return False
                 self.setProgress(30 + 70 * i / len(events))
                 safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", e.event_id) or "ev%d" % i
-                svg_path = os.path.join(svg_dir, "%s.svg" % safe_id)
+                axes = self.p.get("axes") or ""
+                svg_path = os.path.join(svg_dir, "%s%s.svg" % (safe_id, "_" + axes if axes else ""))
                 if not os.path.exists(svg_path):
                     with open(svg_path, "w", encoding="utf-8") as f:
-                        f.write(beachball_svg(e.strike1, e.dip1, e.rake1))
+                        f.write(beachball_svg(e.strike1, e.dip1, e.rake1, axes=axes))
+                pa, ta, ba = (trend_plunge(v) for v in principal_axes(e.strike1, e.dip1, e.rake1))
                 f = QgsFeature(fields)
                 f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(e.x if e.x is not None else e.lon, e.lat)))
                 t = e.time
@@ -208,7 +213,8 @@ class FocalTask(QgsTask):
                 qdt.setTimeZone(QTimeZone(b"UTC"))
                 f.setAttributes([i + 1, e.event_id, qdt, t.strftime("%Y-%m-%d"), e.lat, e.lon, e.depth, e.mw,
                                  e.mag_type, e.mb, e.ms, e.strike1, e.dip1, e.rake1, e.strike2, e.dip2,
-                                 e.rake2, mechanism_type(e.strike1, e.dip1, e.rake1), e.region[:64],
+                                 e.rake2, mechanism_type(e.strike1, e.dip1, e.rake1), *pa, *ta, *ba,
+                                 e.region[:64],
                                  e.source, svg_path])
                 writer.addFeature(f)
             del writer

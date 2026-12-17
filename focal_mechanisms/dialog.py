@@ -185,6 +185,21 @@ class FocalDialog(QDialog):
         h.addWidget(self.color)
         lay.addWidget(g)
 
+        # --- principal axes
+        g = QGroupBox("Principal stress axes on the beachballs")
+        v = QVBoxLayout(g)
+        self.axes = QComboBox()
+        self.axes.addItem("None", "")
+        self.axes.addItem("P and T axes", "pt")
+        self.axes.addItem("P, T and B axes", "ptb")
+        v.addWidget(self.axes)
+        note = QLabel("Each axis is marked with its letter where it meets the lower hemisphere. Trend and "
+                      "plunge of all three axes are stored in the layer (p_trend, p_plunge, t_trend, …).")
+        note.setWordWrap(True)
+        note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        v.addWidget(note)
+        lay.addWidget(g)
+
         # --- numbering / legend
         self.numbered = QGroupBox("Number events for the legend (print layouts / JPG export)")
         self.numbered.setCheckable(True)
@@ -320,6 +335,7 @@ class FocalDialog(QDialog):
         self.color_mode.setCurrentIndex(max(0, self.color_mode.findData(s.value(KEY + "color_mode", "single"))))
         self.color.setColor(QColor(s.value(KEY + "color", "#000000")))
         self.color.setEnabled(self.color_mode.currentData() == "single")
+        self.axes.setCurrentIndex(max(0, self.axes.findData(s.value(KEY + "axes", ""))))
         self.numbered.setChecked(s.value(KEY + "numbered", True, type=bool))
         self.index_order.setCurrentIndex(max(0, self.index_order.findData(s.value(KEY + "index_order", "time"))))
         self.legend_template.setText(s.value(KEY + "legend_template", DEFAULT_LEGEND_TEMPLATE))
@@ -344,6 +360,7 @@ class FocalDialog(QDialog):
         s.setValue(KEY + "unit", o["unit"])
         s.setValue(KEY + "color_mode", o["color_mode"])
         s.setValue(KEY + "color", o["color"])
+        s.setValue(KEY + "axes", self.axes.currentData())
         s.setValue(KEY + "numbered", o["numbered"])
         s.setValue(KEY + "index_order", self.index_order.currentData())
         s.setValue(KEY + "legend_template", o["legend_template"])
@@ -415,7 +432,8 @@ class FocalDialog(QDialog):
         params = dict(csv_path=csv_path, source=src, start=start, end=end, extent=ext, polygon_wkt=polygon_wkt,
                       mag_min=self.mag_min.value(), mag_max=self.mag_max.value(),
                       depth_min=self.dep_min.value(), depth_max=self.dep_max.value(),
-                      out_dir=out_dir, layer_name=name, index_order=self.index_order.currentData())
+                      out_dir=out_dir, layer_name=name, index_order=self.index_order.currentData(),
+                      axes=self.axes.currentData())
         self._save_settings(style)
         self.run_callback(params, style)
         self.hide()
