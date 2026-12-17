@@ -144,38 +144,19 @@ def _path(geom, cx, cy, rad):
     return " ".join(parts)
 
 
-AXES_OPTIONS = ("", "pt", "ptb")    # none, P and T, P T and B
-# axis letters as strokes centred on (0, 0): no fonts, so they look the same on every platform
-_GLYPHS = {"P": "M-2.8 5 V-5 H0.6 A2.7 2.6 0 0 1 0.6 0.2 H-2.8",
-           "T": "M-3.4 -5 H3.4 M0 -5 V5",
-           "B": "M-2.8 5 V-5 H0.2 A2.4 2.4 0 0 1 0.2 -0.2 M-2.8 -0.2 H0.6 A2.6 2.6 0 0 1 0.6 5 H-2.8"}
+# outline circle radius as a fraction of the symbol size (r = 48 in the 100 x 100 viewBox below)
+BALL_RADIUS = 0.48
 
 
-def _axes_svg(strike, dip, rake, axes, cx, cy, rad, outline):
-    """Markers for the principal axes: a small white disk with the axis letter, readable on any fill colour."""
-    p, t, b = principal_axes(strike, dip, rake)
-    marks = [("P", p), ("T", t)] + ([("B", b)] if "b" in axes else [])
-    mr = 7.5                      # marker radius in the 100 x 100 viewBox
-    out = []
-    for letter, v in marks:
-        x, y = _project(v)
-        r = math.hypot(x, y)
-        lim = (rad - mr) / rad    # keep horizontal axes inside the ball
-        if r > lim:
-            x, y = x * lim / r, y * lim / r
-        px, py = cx + rad * x, cy - rad * y
-        out.append(f'<circle cx="{px:.2f}" cy="{py:.2f}" r="{mr}" fill="#ffffff" '
-                   f'stroke="param(outline) {outline}" stroke-width="1.2"/>\n'
-                   f'<path transform="translate({px:.2f} {py:.2f})" d="{_GLYPHS[letter]}" fill="none" '
-                   f'stroke="param(outline) {outline}" stroke-width="1.9" stroke-linejoin="round"/>\n')
-    return "".join(out)
+def axis_ball_xy(v):
+    """Where an axis pierces the lower hemisphere, in unit-disk coordinates (x = east, y = north)."""
+    return _project(v)
 
 
-def beachball_svg(strike, dip, rake, color="#000000", outline="#000000", axes=""):
-    """SVG text. Uses QGIS SVG parameters so fill/outline colours stay editable in QGIS.
-    axes: "" (none), "pt" (P and T axes) or "ptb" (P, T and B axes)."""
+def beachball_svg(strike, dip, rake, color="#000000", outline="#000000"):
+    """SVG text. Uses QGIS SVG parameters so fill/outline colours stay editable in QGIS."""
     cx = cy = 50.0
-    rad = 48.0
+    rad = 100.0 * BALL_RADIUS
     geom = compressional_geometry(strike, dip, rake)
     path = _path(geom, cx, cy, rad) if not geom.isEmpty() else ""
     return (
@@ -183,6 +164,5 @@ def beachball_svg(strike, dip, rake, color="#000000", outline="#000000", axes=""
         f'<circle cx="{cx}" cy="{cy}" r="{rad}" fill="#ffffff" stroke="none"/>\n'
         + (f'<path d="{path}" fill="param(fill) {color}" fill-rule="evenodd" stroke="none"/>\n' if path else "")
         + f'<circle cx="{cx}" cy="{cy}" r="{rad}" fill="none" stroke="param(outline) {outline}" stroke-width="1.6"/>\n'
-        + (_axes_svg(strike, dip, rake, axes, cx, cy, rad, outline) if axes else "")
         + '</svg>\n'
     )

@@ -1,10 +1,12 @@
 """Symbology for the focal-mechanism layer."""
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, QgsMarkerSymbol, QgsPalLayerSettings,
-                       QgsProperty, QgsRendererCategory, QgsSingleSymbolRenderer, QgsSvgMarkerSymbolLayer,
+                       QgsProperty, QgsRendererCategory, QgsSimpleMarkerSymbolLayer, QgsSingleSymbolRenderer,
+                       QgsSvgMarkerSymbolLayer,
                        QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat,
                        QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtGui import QColor, QFont
 
+from .beachball import BALL_RADIUS
 from .compat import LABEL_AROUND_POINT
 
 MECH_COLORS = {"Thrust": "#c0392b", "Normal": "#1f5fbf", "Strike-slip": "#2e8b57", "Oblique": "#7d3c98"}
@@ -143,4 +145,42 @@ def apply_style(layer, opts):
         apply_labels(layer, opts.get("label_size", 8.0))
     else:
         layer.setLabelsEnabled(False)
+    layer.triggerRepaint()
+
+
+AXIS_NAMES = {"P": "P axis", "T": "T axis", "B": "B axis"}
+DEFAULT_AXIS_COLORS = {"P": "#1f78b4", "T": "#e31a1c", "B": "#33a02c"}
+
+
+def axis_offset_expression(opts):
+    """Offset of an axis point from the event, in the beachball's units: the point lands on the ball at its
+    lower-hemisphere projection (ball_x east, ball_y north on the unit disk; screen y points down)."""
+    size = size_expression(opts) or "%g" % opts["size"]
+    r = "(%g * (%s))" % (BALL_RADIUS, size)
+    return 'array(%s * "ball_x", -%s * "ball_y")' % (r, r)
+
+
+def apply_axes_style(layer, opts):
+    """One category per principal axis: a dot of the chosen colour, listed in the legend as "P axis" etc.
+    opts as for apply_style, plus axes ("PTB" subset), axes_colors {axis: hex}, axes_size (mm)."""
+    colors = opts.get("axes_colors") or DEFAULT_AXIS_COLORS
+    offset = QgsProperty.fromExpression(axis_offset_expression(opts))
+    cats = []
+    for k in "PTB":
+        if k not in opts.get("axes", "PTB"):
+            continue
+        sl = QgsSimpleMarkerSymbolLayer()
+        sl.setColor(QColor(colors.get(k, DEFAULT_AXIS_COLORS[k])))
+        sl.setStrokeColor(QColor("#000000"))
+        sl.setStrokeWidth(0.15)
+        sl.setStrokeWidthUnit(_unit("Millimeters"))
+        sl.setSize(opts.get("axes_size", 1.5))
+        sl.setSizeUnit(_unit("Millimeters"))
+        sl.setOffsetUnit(_unit(opts["unit"]))
+        sl.setDataDefinedProperty(_prop("Offset"), offset)
+        sym = QgsMarkerSymbol()
+        sym.changeSymbolLayer(0, sl)
+        cats.append(QgsRendererCategory(k, sym, AXIS_NAMES[k]))
+    layer.setRenderer(QgsCategorizedSymbolRenderer("axis", cats))
+    layer.setLabelsEnabled(False)
     layer.triggerRepaint()

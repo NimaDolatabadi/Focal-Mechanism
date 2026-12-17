@@ -6,8 +6,8 @@ from qgis.PyQt.QtGui import QIcon
 
 from .compat import MSG_CRITICAL, QAction
 from .dialog import FocalDialog
-from .style import apply_style
-from .task import FocalTask, log
+from .style import apply_axes_style, apply_style
+from .task import AXES_LAYER, FocalTask, log
 
 MAX_NUMBERED = 1000
 ICON = os.path.join(os.path.dirname(__file__), "icon.svg")
@@ -71,6 +71,14 @@ class FocalMechanismsPlugin:
                             % (task.count, MAX_NUMBERED))
         apply_style(layer, style)
         QgsProject.instance().addMapLayer(layer)
+        if task.axes_written:     # added after the beachballs, so the axis points are drawn on top
+            axes = QgsVectorLayer(task.gpkg_path + "|layername=" + AXES_LAYER,
+                                  task.p["layer_name"] + " – principal axes", "ogr")
+            if axes.isValid():
+                apply_axes_style(axes, dict(style, axes=task.p["axes"]))
+                QgsProject.instance().addMapLayer(axes)
+            else:
+                bar.pushWarning("Focal Mechanisms", "Could not open the principal axes layer.")
         es = task.stats.get("earthscope_in_time_range", 0)
         msg = "Plotted %d focal mechanisms" % task.count
         if es:

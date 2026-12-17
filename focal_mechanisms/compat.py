@@ -33,6 +33,8 @@ POLYGON_LAYER_FILTER = _first((Qgis, "LayerFilter.PolygonLayer"),
 WKB_POINT = _first((Qgis, "WkbType.Point"), (QgsWkbTypes, "Type.Point"), (QgsWkbTypes, "Point"))
 GEOMETRY_POLYGON = _first((Qgis, "GeometryType.Polygon"), (QgsWkbTypes, "GeometryType.PolygonGeometry"),
                           (QgsWkbTypes, "PolygonGeometry"))
+WRITER_ADD_LAYER = _first((QgsVectorFileWriter, "ActionOnExistingFile.CreateOrOverwriteLayer"),
+                          (QgsVectorFileWriter, "CreateOrOverwriteLayer"))
 WRITER_NO_ERROR = _first((QgsVectorFileWriter, "WriterError.NoError"), (QgsVectorFileWriter, "NoError"))
 TASK_CAN_CANCEL = _first((QgsTask, "Flag.CanCancel"), (QgsTask, "CanCancel"))
 NETWORK_NO_ERROR = _first((QgsBlockingNetworkRequest, "ErrorCode.NoError"), (QgsBlockingNetworkRequest, "NoError"))

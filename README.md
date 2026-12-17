@@ -37,7 +37,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 - **Filters:** magnitude (Mw) and depth ranges.
 - **Size:** one custom size for every event, or scaled by magnitude. Units can be mm, points, pixels, map units or metres.
 - **Colour:** one colour, or by faulting type (thrust, normal, strike-slip, oblique).
-- **Principal axes (optional):** mark the P and T axes, or the P, T and B axes, on each beachball. Their trend and plunge are stored as attributes either way.
+- **Principal axes (optional):** a separate point layer with the P, T and/or B axes as coloured points at their true position on each beachball, listed in the legend as *P axis*, *T axis* and *B axis*. Their trend and plunge are stored as attributes either way.
 - **Numbered legend:** each event gets an index next to its beachball. The legend lists one entry per event, e.g. `12   2018-04-01   Mw 5.1`, and you can choose the format.
 - **Results are saved to disk:** a GeoPackage plus SVG beachballs, so the layer stays in your project after you save and reopen it.
 - **No extra Python packages:** no obspy and no matplotlib. Works on Windows, macOS and Linux, in QGIS 3 (Qt5) and QGIS 4 (Qt6).
@@ -138,15 +138,21 @@ Larger events are drawn first, so smaller ones stay visible on top.
   - strike-slip: green, B plunge ≥ 60°
   - oblique: purple, everything else
 
-### Principal stress axes on the beachballs
+### Principal axes as a point layer (P, T, B)
+
+Tick this section to get a second layer, *<layer name> – principal axes*, drawn on top of the beachballs. It has one coloured point per event for each axis you tick:
 
 | Option | Meaning |
 |---|---|
-| None | Plain beachballs (default). |
-| P and T axes | A small white disk with the letter **P** (pressure) or **T** (tension) where each axis meets the lower hemisphere. P lies in a white (dilatational) quadrant and T in a filled (compressional) one. |
-| P, T and B axes | Also marks **B**, the null axis, where the two nodal planes cross. |
+| P axis (pressure) | Point where the P axis meets the lower hemisphere. It always lies in a white (dilatational) quadrant. |
+| T axis (tension) | Point where the T axis meets the lower hemisphere. It always lies in a filled (compressional) quadrant. |
+| B axis (null) | Point where the two nodal planes cross. |
+| Colour buttons | Colour of each axis's points (defaults: P blue, T red, B green). |
+| Point size | Diameter of the points, in mm. |
 
-The markers use the symbol's stroke colour, so they follow outline colour changes in QGIS. Axes that are nearly horizontal are drawn just inside the rim. The axes come from the best double couple: P = n − d, T = n + d, B = n × d, where n is the fault normal and d the slip vector. They agree with the GCMT catalogue's own (moment-tensor) axes to within about 1°.
+The legend lists one entry per axis (*P axis*, *T axis*, *B axis*), so readers can see what each colour means without any labels on the map.
+
+The points sit at the event location, shifted by a data-defined offset in the beachball's units, so they stay at their correct place on the ball at any zoom. That includes beachballs sized by magnitude or in map units. If you change the beachball size afterwards, update the offset expression of the axes layer (*Symbology → Offset*, the ε button) to use the same size. The axes come from the best double couple: P = n − d, T = n + d, B = n × d, where n is the fault normal and d the slip vector. They agree with the GCMT catalogue's own (moment-tensor) axes to within about 1°.
 
 ### Number events for the legend
 
@@ -205,6 +211,8 @@ Each run creates a point layer in EPSG:4326 at the centroid location, stored in 
 | `source` | `local` (database) or `earthscope` |
 | `svg_path` | The beachball SVG used for this event |
 
+With principal axes turned on, the same GeoPackage also holds a `principal_axes` layer with one point per event and axis: `idx`, `event_id`, `axis` (`P`, `T` or `B`), `trend`, `plunge`, `ball_x`, `ball_y` (position on the unit beachball, east and north), `mag`, `depth_km` and `date`.
+
 Because the layer is an ordinary GeoPackage, you can filter it, open its attribute table, label it, export it, or use it in other tools.
 
 ## Legend, print layout and JPG export
@@ -233,7 +241,7 @@ Everything the plugin sets up is normal QGIS styling (**Layer Properties → Sym
 - **Colours:** compressional quadrants use the symbol's fill colour, and the outline uses its stroke colour. Both can be changed per category or for all categories at once (select them, right-click → *Change Color*).
 - **Index labels:** *Layer Properties → Labels*.
 
-To change the index order, switch numbering on or off, or show or hide the principal axes, run the plugin again.
+To change the index order, switch numbering on or off, or add the principal axes layer, run the plugin again.
 
 ## Database
 
@@ -261,7 +269,7 @@ The CSV is sorted by date. A local CSV you use instead must have the same column
 
 1. **Collect events.** The database is read (downloaded or updated if needed), and events within the time range are kept. Requested dates before the database's first event or after its last event are fetched from EarthScope's yearly catalogue (`…/catalog/moment_tensor/<year>/events.json`, cached for 6 hours for recent years and 30 days for older years). Events are merged by GCMT event name, and the database always wins.
 2. **Filter** by area, magnitude and depth.
-3. **Draw the beachballs.** For each event, nodal plane 1 is projected onto the lower hemisphere (equal-area). The compressional quadrants are computed as polygons and written as an SVG, with the P/T(/B) axis markers if you asked for them. The SVG uses QGIS colour parameters, so its colours stay editable in QGIS.
+3. **Draw the beachballs.** For each event, nodal plane 1 is projected onto the lower hemisphere (equal-area). The compressional quadrants are computed as polygons and written as an SVG, and the chosen principal axes are written as points to a second layer. The SVG uses QGIS colour parameters, so its colours stay editable in QGIS.
 4. **Write a GeoPackage** and add it to the project with the chosen style.
 
 All of this runs as a background task, so QGIS stays responsive and you can cancel it.

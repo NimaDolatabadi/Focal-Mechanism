@@ -11,7 +11,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateEdit, 
 
 from . import catalog
 from .compat import EXTENT_EXPANDED_STYLE, FILE_WIDGET_DIRECTORY, POLYGON_LAYER_FILTER
-from .style import DEFAULT_LEGEND_TEMPLATE, TEMPLATE_FIELDS, UNITS, check_template
+from .style import DEFAULT_AXIS_COLORS, DEFAULT_LEGEND_TEMPLATE, TEMPLATE_FIELDS, UNITS, check_template
 from .task import SOURCE_EARTHSCOPE, SOURCE_LOCAL, SOURCE_LOCAL_PLUS
 
 KEY = "focal_mechanisms/"
@@ -186,19 +186,29 @@ class FocalDialog(QDialog):
         lay.addWidget(g)
 
         # --- principal axes
-        g = QGroupBox("Principal stress axes on the beachballs")
-        v = QVBoxLayout(g)
-        self.axes = QComboBox()
-        self.axes.addItem("None", "")
-        self.axes.addItem("P and T axes", "pt")
-        self.axes.addItem("P, T and B axes", "ptb")
-        v.addWidget(self.axes)
-        note = QLabel("Each axis is marked with its letter where it meets the lower hemisphere. Trend and "
-                      "plunge of all three axes are stored in the layer (p_trend, p_plunge, t_trend, …).")
+        self.axes_box = QGroupBox("Principal axes as a point layer (P, T, B)")
+        self.axes_box.setCheckable(True)
+        gl = QGridLayout(self.axes_box)
+        self.axis_check, self.axis_color = {}, {}
+        for row, (k, text) in enumerate([("P", "P axis (pressure)"), ("T", "T axis (tension)"),
+                                         ("B", "B axis (null)")]):
+            self.axis_check[k] = QCheckBox(text)
+            self.axis_color[k] = QgsColorButton()
+            self.axis_color[k].setColor(QColor(DEFAULT_AXIS_COLORS[k]))
+            self.axis_check[k].toggled.connect(self.axis_color[k].setEnabled)
+            gl.addWidget(self.axis_check[k], row, 0)
+            gl.addWidget(self.axis_color[k], row, 1)
+        self.axes_size = _spin(0.2, 20, 1.5, 1, 0.1, " mm")
+        gl.addWidget(QLabel("Point size"), 3, 0)
+        gl.addWidget(self.axes_size, 3, 1)
+        note = QLabel("Each axis is a coloured point where it meets the lower hemisphere of its beachball, in a "
+                      "separate layer drawn on top. Its legend reads P axis / T axis / B axis. Trend and plunge "
+                      "are stored in both layers.")
         note.setWordWrap(True)
         note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        v.addWidget(note)
-        lay.addWidget(g)
+        gl.addWidget(note, 4, 0, 1, 3)
+        gl.setColumnStretch(2, 1)
+        lay.addWidget(self.axes_box)
 
         # --- numbering / legend
         self.numbered = QGroupBox("Number events for the legend (print layouts / JPG export)")
@@ -335,7 +345,12 @@ class FocalDialog(QDialog):
         self.color_mode.setCurrentIndex(max(0, self.color_mode.findData(s.value(KEY + "color_mode", "single"))))
         self.color.setColor(QColor(s.value(KEY + "color", "#000000")))
         self.color.setEnabled(self.color_mode.currentData() == "single")
-        self.axes.setCurrentIndex(max(0, self.axes.findData(s.value(KEY + "axes", ""))))
+        self.axes_box.setChecked(s.value(KEY + "axes_on", False, type=bool))
+        for k in "PTB":
+            self.axis_check[k].setChecked(s.value(KEY + "axis_" + k, k in "PT", type=bool))
+            self.axis_color[k].setColor(QColor(s.value(KEY + "axis_color_" + k, DEFAULT_AXIS_COLORS[k])))
+            self.axis_color[k].setEnabled(self.axis_check[k].isChecked())
+        self.axes_size.setValue(float(s.value(KEY + "axes_size", 1.5)))
         self.numbered.setChecked(s.value(KEY + "numbered", True, type=bool))
         self.index_order.setCurrentIndex(max(0, self.index_order.findData(s.value(KEY + "index_order", "time"))))
         self.legend_template.setText(s.value(KEY + "legend_template", DEFAULT_LEGEND_TEMPLATE))
@@ -360,7 +375,11 @@ class FocalDialog(QDialog):
         s.setValue(KEY + "unit", o["unit"])
         s.setValue(KEY + "color_mode", o["color_mode"])
         s.setValue(KEY + "color", o["color"])
-        s.setValue(KEY + "axes", self.axes.currentData())
+        s.setValue(KEY + "axes_on", self.axes_box.isChecked())
+        for k in "PTB":
+            s.setValue(KEY + "axis_" + k, self.axis_check[k].isChecked())
+            s.setValue(KEY + "axis_color_" + k, o["axes_colors"][k])
+        s.setValue(KEY + "axes_size", o["axes_size"])
         s.setValue(KEY + "numbered", o["numbered"])
         s.setValue(KEY + "index_order", self.index_order.currentData())
         s.setValue(KEY + "legend_template", o["legend_template"])
@@ -406,6 +425,8 @@ class FocalDialog(QDialog):
                     raise ValueError(problem)
             if self.size_mag.isChecked() and self.mag_lo.value() >= self.mag_hi.value():
                 raise ValueError("For magnitude scaling the first Mw must be smaller than the second.")
+            if self.axes_box.isChecked() and not any(c.isChecked() for c in self.axis_check.values()):
+                raise ValueError("Tick at least one principal axis (P, T or B), or untick the axes section.")
             out_dir = self.out_dir.filePath()
             if not out_dir:
                 raise ValueError("Choose an output folder.")
@@ -427,13 +448,16 @@ class FocalDialog(QDialog):
                      size_hi=self.size_hi.value(), unit=self.unit.currentText(),
                      color_mode=self.color_mode.currentData(), color=self.color.color().name(),
                      numbered=self.numbered.isChecked(), legend_template=template,
-                     show_labels=self.show_labels.isChecked(), label_size=self.label_size.value())
+                     show_labels=self.show_labels.isChecked(), label_size=self.label_size.value(),
+                     axes_colors={k: self.axis_color[k].color().name() for k in "PTB"},
+                     axes_size=self.axes_size.value())
+        axes = "".join(k for k in "PTB" if self.axis_check[k].isChecked()) if self.axes_box.isChecked() else ""
         name = self.layer_name.text().strip() or "Focal mechanisms %s to %s" % (start, end)
         params = dict(csv_path=csv_path, source=src, start=start, end=end, extent=ext, polygon_wkt=polygon_wkt,
                       mag_min=self.mag_min.value(), mag_max=self.mag_max.value(),
                       depth_min=self.dep_min.value(), depth_max=self.dep_max.value(),
                       out_dir=out_dir, layer_name=name, index_order=self.index_order.currentData(),
-                      axes=self.axes.currentData())
+                      axes=axes)
         self._save_settings(style)
         self.run_callback(params, style)
         self.hide()

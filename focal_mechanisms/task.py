@@ -10,8 +10,8 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransformConte
 from qgis.PyQt.QtCore import QDateTime, QTimeZone, QVariant
 
 from . import catalog
-from .beachball import beachball_svg, mechanism_type, principal_axes, trend_plunge
-from .compat import MSG_INFO, TASK_CAN_CANCEL, WKB_POINT, WRITER_NO_ERROR
+from .beachball import axis_ball_xy, beachball_svg, mechanism_type, principal_axes, trend_plunge
+from .compat import MSG_INFO, TASK_CAN_CANCEL, WKB_POINT, WRITER_ADD_LAYER, WRITER_NO_ERROR
 
 LOG_TAG = "Focal Mechanisms"
 SOURCE_LOCAL_PLUS = 0     # local CSV, fetch dates it does not cover from EarthScope
@@ -42,6 +42,12 @@ FIELDS = [("idx", "int", 0), ("event_id", "str", 20), ("time_utc", "datetime", 0
           ("t_plunge", "float", 0), ("b_trend", "float", 0), ("b_plunge", "float", 0),
           ("region", "str", 64), ("source", "str", 12), ("svg_path", "str", 254)]
 
+# principal-axis points: one per event and axis, drawn on top of the beachball with a data-defined offset
+AXIS_FIELDS = [("idx", "int", 0), ("event_id", "str", 20), ("axis", "str", 1), ("trend", "float", 0),
+               ("plunge", "float", 0), ("ball_x", "float", 0), ("ball_y", "float", 0), ("mag", "float", 0),
+               ("depth_km", "float", 0), ("date", "str", 10)]
+AXES_LAYER = "principal_axes"
+
 
 class _Feedback(QgsFeedback):
     def __init__(self, task):
@@ -55,13 +61,14 @@ class _Feedback(QgsFeedback):
 class FocalTask(QgsTask):
     """params: csv_path, source, start (date), end (date), extent (xmin,ymin,xmax,ymax in EPSG:4326)
     or None, polygon_wkt (EPSG:4326) or None, mag_min, mag_max, depth_min, depth_max, out_dir, layer_name,
-    axes ("" | "pt" | "ptb": principal axes drawn on the beachballs)."""
+    axes (any of "P", "T", "B": axes written to a second point layer, "" for none)."""
 
     def __init__(self, params, on_done):
         super().__init__("Focal mechanisms: %s → %s" % (params["start"], params["end"]), TASK_CAN_CANCEL)
         self.p = params
         self.on_done = on_done
         self.gpkg_path = None
+        self.axes_written = False
         self.count = 0
         self.stats = {}
         self.error = None
@@ -182,9 +189,7 @@ class FocalTask(QgsTask):
                 return True
 
             svg_dir, gpkg = self._output_paths()
-            fields = QgsFields()
-            for name, kind, length in FIELDS:
-                fields.append(_field(name, kind, length))
+            fields = self._fields(FIELDS)
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
             opts.layerName = "focal_mechanisms"
@@ -194,18 +199,25 @@ class FocalTask(QgsTask):
             if writer.hasError() != WRITER_NO_ERROR:
                 raise RuntimeError(writer.errorMessage())
 
+            axes = [k for k in "PTB" if k in (self.p.get("axes") or "")]
+            axis_rows = []
             for i, e in enumerate(events):
                 if self.isCanceled():
                     del writer
                     return False
                 self.setProgress(30 + 70 * i / len(events))
                 safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", e.event_id) or "ev%d" % i
-                axes = self.p.get("axes") or ""
-                svg_path = os.path.join(svg_dir, "%s%s.svg" % (safe_id, "_" + axes if axes else ""))
+                svg_path = os.path.join(svg_dir, "%s.svg" % safe_id)
                 if not os.path.exists(svg_path):
                     with open(svg_path, "w", encoding="utf-8") as f:
-                        f.write(beachball_svg(e.strike1, e.dip1, e.rake1, axes=axes))
-                pa, ta, ba = (trend_plunge(v) for v in principal_axes(e.strike1, e.dip1, e.rake1))
+                        f.write(beachball_svg(e.strike1, e.dip1, e.rake1))
+                axes_v = dict(zip("PTB", principal_axes(e.strike1, e.dip1, e.rake1)))
+                pa, ta, ba = (trend_plunge(axes_v[k]) for k in "PTB")
+                for k in axes:
+                    bx, by = axis_ball_xy(axes_v[k])
+                    axis_rows.append((e.x if e.x is not None else e.lon, e.lat,
+                                      [i + 1, e.event_id, k, *trend_plunge(axes_v[k]), round(bx, 5), round(by, 5),
+                                       e.mw, e.depth, e.time.strftime("%Y-%m-%d")]))
                 f = QgsFeature(fields)
                 f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(e.x if e.x is not None else e.lon, e.lat)))
                 t = e.time
@@ -218,12 +230,39 @@ class FocalTask(QgsTask):
                                  e.source, svg_path])
                 writer.addFeature(f)
             del writer
+            if axis_rows:
+                self._write_axes(gpkg, axis_rows)
             self.gpkg_path = gpkg
             return True
         except Exception as ex:   # noqa: BLE001 - reported to the user in finished()
             import traceback
             self.error = "%s\n%s" % (ex, traceback.format_exc())
             return False
+
+    @staticmethod
+    def _fields(spec):
+        fields = QgsFields()
+        for name, kind, length in spec:
+            fields.append(_field(name, kind, length))
+        return fields
+
+    def _write_axes(self, gpkg, rows):
+        fields = self._fields(AXIS_FIELDS)
+        opts = QgsVectorFileWriter.SaveVectorOptions()
+        opts.driverName = "GPKG"
+        opts.layerName = AXES_LAYER
+        opts.actionOnExistingFile = WRITER_ADD_LAYER
+        writer = QgsVectorFileWriter.create(gpkg, fields, WKB_POINT, QgsCoordinateReferenceSystem("EPSG:4326"),
+                                            QgsCoordinateTransformContext(), opts)
+        if writer.hasError() != WRITER_NO_ERROR:
+            raise RuntimeError(writer.errorMessage())
+        for x, y, attrs in rows:
+            f = QgsFeature(fields)
+            f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y)))
+            f.setAttributes(attrs)
+            writer.addFeature(f)
+        del writer
+        self.axes_written = True
 
     def finished(self, result):
         self.on_done(self, result)
