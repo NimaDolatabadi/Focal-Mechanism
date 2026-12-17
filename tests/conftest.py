@@ -75,3 +75,18 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(catalog, "cache_dir", lambda: str(cache))
     catalog._LOCAL_CACHE.clear()
     return cache
+
+
+# Python's normal shutdown destroys Qt objects in an order that can crash PyQGIS on Qt6 (segfault after all
+# tests have passed). Once pytest has printed its report, leave with pytest's exit status instead.
+_EXIT_STATUS = [0]
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _EXIT_STATUS[0] = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(_EXIT_STATUS[0])
