@@ -1,5 +1,7 @@
 # Focal Mechanism — QGIS plugin
 
+[![Tests](https://github.com/NimaDolatabadi/Focal-Mechanism/actions/workflows/tests.yml/badge.svg)](https://github.com/NimaDolatabadi/Focal-Mechanism/actions/workflows/tests.yml)
+
 Plot earthquake **focal mechanisms (beachballs)** directly in a QGIS project.
 Pick an area and a time range (`yyyy-mm-dd` to `yyyy-mm-dd`). The plugin takes the matching events from the Global CMT catalogue (1962 onwards), which it downloads automatically from this repository. Any dates the catalogue does not cover are fetched live from [EarthScope](https://data.earthscope.org/app/products/portal/moment_tensor/).
 Each event is drawn as a lower-hemisphere beachball. Its size is either one custom size or scaled by magnitude, and it gets an index that appears in a numbered legend ready for print layouts and JPG export.
@@ -22,9 +24,10 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 10. [How it works](#how-it-works)
 11. [Troubleshooting](#troubleshooting)
 12. [Repository layout](#repository-layout)
-13. [Data credits and citation](#data-credits-and-citation)
-14. [License](#license)
-15. [Author](#author)
+13. [Running the tests](#running-the-tests)
+14. [Data credits and citation](#data-credits-and-citation)
+15. [License](#license)
+16. [Author](#author)
 
 ---
 
@@ -307,8 +310,26 @@ Focal-Mechanism/
 ├── data/
 │   ├── world.1962.2026.csv            GCMT catalogue (database)
 │   └── world.1962.2026.exponents.csv  scalar-moment exponents
+├── tests/                     automated tests (pytest, run inside QGIS's Python)
+├── .github/workflows/tests.yml  runs the tests on QGIS 3.40, 3.44 and 4.4
 └── README.md
 ```
+
+## Running the tests
+
+The tests cover the beachball geometry (including a check of the P and T axes against the whole GCMT catalogue), reading and updating the database, the EarthScope merge, the background task and the GeoPackage it writes, the layer styles, and the dialog. They need no internet connection.
+
+They run with the Python that ships with QGIS, plus `pytest`:
+
+```bash
+# Linux, or inside the qgis/qgis Docker image
+QT_QPA_PLATFORM=offscreen python3 -m pytest tests
+
+# macOS (install pytest for QGIS's Python first: /Applications/QGIS.app/Contents/MacOS/python -m pip install pytest)
+QT_QPA_PLATFORM=offscreen /Applications/QGIS.app/Contents/MacOS/python -m pytest tests
+```
+
+On GitHub the tests run automatically on every push and pull request, in the official QGIS Docker images for QGIS 3.40 and 3.44 (Qt5) and QGIS 4.4 (Qt6).
 
 ## Data credits and citation
 
