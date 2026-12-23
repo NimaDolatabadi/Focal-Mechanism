@@ -1,7 +1,8 @@
 """Main dialog."""
 import os
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject, QgsRectangle, QgsSettings)
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsProject, QgsRectangle,
+                       QgsRenderContext, QgsSettings)
 from qgis.gui import QgsColorButton, QgsExtentWidget, QgsFileWidget, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QDate, Qt
 from qgis.PyQt.QtGui import QColor
@@ -11,7 +12,7 @@ from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateEdit, 
 
 from . import catalog
 from .compat import EXTENT_EXPANDED_STYLE, FILE_WIDGET_DIRECTORY, POLYGON_LAYER_FILTER
-from .style import DEFAULT_AXIS_COLORS, DEFAULT_LEGEND_TEMPLATE, TEMPLATE_FIELDS, UNITS, check_template
+from .style import DEFAULT_AXIS_COLORS, DEFAULT_LEGEND_TEMPLATE, EPICENTRE_SIZE, TEMPLATE_FIELDS, UNITS, _unit, check_template
 from .task import SOURCE_EARTHSCOPE, SOURCE_LOCAL, SOURCE_LOCAL_PLUS
 
 KEY = "focal_mechanisms/"
@@ -210,6 +211,44 @@ class FocalDialog(QDialog):
         gl.setColumnStretch(2, 1)
         lay.addWidget(self.axes_box)
 
+        # --- leader lines
+        self.callout_box = QGroupBox("Beachballs outside an outline polygon, with leader lines")
+        self.callout_box.setCheckable(True)
+        gl = QGridLayout(self.callout_box)
+        expl = QLabel("Each beachball is drawn just outside the outline (e.g. a country or study-area shapefile), "
+                      "joined to its epicentre by a line, so that nearby events do not hide each other. "
+                      "Positions are computed for the current map scale and CRS: zoom the map to the area "
+                      "first. Move a ball afterwards with the Move Feature tool; its line follows "
+                      "(principal-axis points do not).")
+        expl.setWordWrap(True)
+        expl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        gl.addWidget(expl, 0, 0, 1, 4)
+        self.outline = QgsMapLayerComboBox()
+        self.outline.setFilters(POLYGON_LAYER_FILTER)
+        self.outline_sel = QCheckBox("Selected features only")
+        gl.addWidget(QLabel("Outline layer"), 1, 0)
+        gl.addWidget(self.outline, 1, 1, 1, 2)
+        gl.addWidget(self.outline_sel, 1, 3)
+        self.callout_gap = _spin(0, 100, 2, 1, 0.5, " mm")
+        self.callout_spacing = _spin(0, 50, 1, 1, 0.5, " mm")
+        gl.addWidget(QLabel("Distance from outline"), 2, 0)
+        gl.addWidget(self.callout_gap, 2, 1)
+        gl.addWidget(QLabel("Space between balls"), 2, 2)
+        gl.addWidget(self.callout_spacing, 2, 3)
+        self.leader_color = QgsColorButton()
+        self.leader_color.setColor(QColor("#404040"))
+        self.leader_width = _spin(0.05, 5, 0.25, 2, 0.05, " mm")
+        gl.addWidget(QLabel("Line colour"), 3, 0)
+        gl.addWidget(self.leader_color, 3, 1)
+        gl.addWidget(QLabel("Line width"), 3, 2)
+        gl.addWidget(self.leader_width, 3, 3)
+        self.epicentre_size = _spin(0, 10, EPICENTRE_SIZE, 1, 0.5, " mm")
+        self.epicentre_size.setSpecialValueText("none")
+        gl.addWidget(QLabel("Epicentre star (black)"), 4, 0)
+        gl.addWidget(self.epicentre_size, 4, 1)
+        gl.setColumnStretch(1, 1)
+        lay.addWidget(self.callout_box)
+
         # --- numbering / legend
         self.numbered = QGroupBox("Number events for the legend (print layouts / JPG export)")
         self.numbered.setCheckable(True)
@@ -351,6 +390,11 @@ class FocalDialog(QDialog):
             self.axis_color[k].setColor(QColor(s.value(KEY + "axis_color_" + k, DEFAULT_AXIS_COLORS[k])))
             self.axis_color[k].setEnabled(self.axis_check[k].isChecked())
         self.axes_size.setValue(float(s.value(KEY + "axes_size", 1.5)))
+        self.callout_box.setChecked(s.value(KEY + "callout_on", False, type=bool))
+        for name, default in (("callout_gap", 2.0), ("callout_spacing", 1.0), ("leader_width", 0.25),
+                              ("epicentre_size", EPICENTRE_SIZE)):
+            getattr(self, name).setValue(float(s.value(KEY + name, default)))
+        self.leader_color.setColor(QColor(s.value(KEY + "leader_color", "#404040")))
         self.numbered.setChecked(s.value(KEY + "numbered", True, type=bool))
         self.index_order.setCurrentIndex(max(0, self.index_order.findData(s.value(KEY + "index_order", "time"))))
         self.legend_template.setText(s.value(KEY + "legend_template", DEFAULT_LEGEND_TEMPLATE))
@@ -380,6 +424,10 @@ class FocalDialog(QDialog):
             s.setValue(KEY + "axis_" + k, self.axis_check[k].isChecked())
             s.setValue(KEY + "axis_color_" + k, o["axes_colors"][k])
         s.setValue(KEY + "axes_size", o["axes_size"])
+        s.setValue(KEY + "callout_on", self.callout_box.isChecked())
+        for name in ("callout_gap", "callout_spacing", "leader_width", "epicentre_size"):
+            s.setValue(KEY + name, getattr(self, name).value())
+        s.setValue(KEY + "leader_color", o["leader_color"])
         s.setValue(KEY + "numbered", o["numbered"])
         s.setValue(KEY + "index_order", self.index_order.currentData())
         s.setValue(KEY + "legend_template", o["legend_template"])
@@ -391,18 +439,38 @@ class FocalDialog(QDialog):
     def _error(self, msg):
         self.iface.messageBar().pushWarning("Focal Mechanisms", msg)
 
-    def _polygon_wkt(self):
-        lyr = self.poly.currentLayer()
+    @staticmethod
+    def _union(lyr, selected, crs, what="polygon"):
+        """Union of a polygon layer's (selected) features in crs."""
         if lyr is None:
-            raise ValueError("Choose a polygon layer.")
-        feats = lyr.selectedFeatures() if self.poly_sel.isChecked() else lyr.getFeatures()
+            raise ValueError("Choose the %s layer." % what)
+        feats = lyr.selectedFeatures() if selected else lyr.getFeatures()
         geoms = [f.geometry() for f in feats if f.hasGeometry()]
         if not geoms:
-            raise ValueError("The polygon layer has no (selected) features.")
+            raise ValueError("The %s layer has no (selected) features." % what)
         g = QgsGeometry.unaryUnion(geoms)
-        if lyr.crs() != WGS84:
-            g.transform(QgsCoordinateTransform(lyr.crs(), WGS84, QgsProject.instance()))
-        return g.asWkt()
+        if lyr.crs() != crs:
+            g.transform(QgsCoordinateTransform(lyr.crs(), crs, QgsProject.instance()))
+        return g
+
+    def _polygon_wkt(self):
+        return self._union(self.poly.currentLayer(), self.poly_sel.isChecked(), WGS84).asWkt()
+
+    def _callout_params(self, style):
+        """Placement of the beachballs outside the outline, in the map canvas's CRS and at its scale."""
+        ms = self.iface.mapCanvas().mapSettings()
+        crs = ms.destinationCrs()
+        outline = self._union(self.outline.currentLayer(), self.outline_sel.isChecked(), crs, "outline")
+        ctx = QgsRenderContext.fromMapSettings(ms)
+        per_size = ctx.convertToMapUnits(1.0, _unit(style["unit"]))
+        per_mm = ctx.convertToMapUnits(1.0, _unit("Millimeters"))
+        if not per_size > 0 or not per_mm > 0:
+            raise ValueError("Cannot read the map scale; show the map canvas first.")
+        keys = ("size_mode", "size", "mag_lo", "mag_hi", "size_lo", "size_hi")
+        return dict({k: style[k] for k in keys}, outline_wkt=outline.asWkt(), crs_wkt=crs.toWkt(),
+                    transform_context=QgsProject.instance().transformContext(), units_per_size=per_size,
+                    units_per_mm=per_mm, gap_mm=self.callout_gap.value(),
+                    spacing_mm=self.callout_spacing.value())
 
     def _run(self):
         src = self.source.currentData()
@@ -450,14 +518,20 @@ class FocalDialog(QDialog):
                      numbered=self.numbered.isChecked(), legend_template=template,
                      show_labels=self.show_labels.isChecked(), label_size=self.label_size.value(),
                      axes_colors={k: self.axis_color[k].color().name() for k in "PTB"},
-                     axes_size=self.axes_size.value())
+                     axes_size=self.axes_size.value(), leader_color=self.leader_color.color().name(),
+                     leader_width=self.leader_width.value(), epicentre_size=self.epicentre_size.value())
+        try:
+            callout = self._callout_params(style) if self.callout_box.isChecked() else None
+        except ValueError as ex:
+            self._error(str(ex))
+            return
         axes = "".join(k for k in "PTB" if self.axis_check[k].isChecked()) if self.axes_box.isChecked() else ""
         name = self.layer_name.text().strip() or "Focal mechanisms %s to %s" % (start, end)
         params = dict(csv_path=csv_path, source=src, start=start, end=end, extent=ext, polygon_wkt=polygon_wkt,
                       mag_min=self.mag_min.value(), mag_max=self.mag_max.value(),
                       depth_min=self.dep_min.value(), depth_max=self.dep_max.value(),
                       out_dir=out_dir, layer_name=name, index_order=self.index_order.currentData(),
-                      axes=axes)
+                      axes=axes, callout=callout)
         self._save_settings(style)
         self.run_callback(params, style)
         self.hide()

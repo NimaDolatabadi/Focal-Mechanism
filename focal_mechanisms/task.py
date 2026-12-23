@@ -3,13 +3,14 @@ import datetime as dt
 import os
 import re
 
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransformContext, QgsFeature,
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext,
+                       QgsFeature,
                        QgsFeedback, QgsField, QgsFields, QgsGeometry, QgsMessageLog, QgsPoint, QgsPointXY,
                        QgsTask,
                        QgsVectorFileWriter)
 from qgis.PyQt.QtCore import QDateTime, QTimeZone, QVariant
 
-from . import catalog
+from . import callout, catalog
 from .beachball import axis_ball_xy, beachball_svg, mechanism_type, principal_axes, trend_plunge
 from .compat import MSG_INFO, TASK_CAN_CANCEL, WKB_POINT, WRITER_ADD_LAYER, WRITER_NO_ERROR
 
@@ -47,6 +48,8 @@ AXIS_FIELDS = [("idx", "int", 0), ("event_id", "str", 20), ("axis", "str", 1), (
                ("plunge", "float", 0), ("ball_x", "float", 0), ("ball_y", "float", 0), ("mag", "float", 0),
                ("depth_km", "float", 0), ("date", "str", 10)]
 AXES_LAYER = "principal_axes"
+# with leader lines the point is the beachball's position; these hold the epicentre it points to (EPSG:4326)
+CALLOUT_FIELDS = [("epi_x", "float", 0), ("epi_y", "float", 0)]
 
 
 class _Feedback(QgsFeedback):
@@ -61,7 +64,11 @@ class _Feedback(QgsFeedback):
 class FocalTask(QgsTask):
     """params: csv_path, source, start (date), end (date), extent (xmin,ymin,xmax,ymax in EPSG:4326)
     or None, polygon_wkt (EPSG:4326) or None, mag_min, mag_max, depth_min, depth_max, out_dir, layer_name,
-    axes (any of "P", "T", "B": axes written to a second point layer, "" for none)."""
+    axes (any of "P", "T", "B": axes written to a second point layer, "" for none),
+    callout: None, or a dict to place the beachballs outside an outline with leader lines: outline_wkt and
+    crs_wkt (the outline in the map's CRS, where the placement is done), transform_context,
+    units_per_size (map units per unit of the symbol size), units_per_mm, gap_mm, spacing_mm, and the size
+    options of style.apply_style (size_mode, size, mag_lo, mag_hi, size_lo, size_hi)."""
 
     def __init__(self, params, on_done):
         super().__init__("Focal mechanisms: %s → %s" % (params["start"], params["end"]), TASK_CAN_CANCEL)
@@ -70,6 +77,7 @@ class FocalTask(QgsTask):
         self.gpkg_path = None
         self.axes_written = False
         self.count = 0
+        self.callout_distance = None
         self.stats = {}
         self.error = None
 
@@ -160,6 +168,30 @@ class FocalTask(QgsTask):
             out.append(e)
         return out
 
+    def _callout_positions(self, events):
+        """Beachball position of each event (EPSG:4326) on a ring outside the outline polygon."""
+        c = self.p["callout"]
+        crs = QgsCoordinateReferenceSystem.fromWkt(c["crs_wkt"])
+        ctx = c.get("transform_context") or QgsCoordinateTransformContext()
+        fwd = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), crs, ctx)
+        back = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"), ctx)
+        pts = []
+        for e in events:
+            q = fwd.transform(QgsPointXY(e.x if e.x is not None else e.lon, e.lat))
+            pts.append((q.x(), q.y()))
+        radii = [0.5 * callout.size_at(e.mw, c) * c["units_per_size"] for e in events]
+        mm = c["units_per_mm"]
+        centres, distance = callout.place(QgsGeometry.fromWkt(c["outline_wkt"]), pts, radii,
+                                          c.get("gap_mm", 2.0) * mm, c.get("spacing_mm", 1.0) * mm)
+        self.callout_distance = distance / mm
+        out = []
+        for e, (x, y) in zip(events, centres):
+            q = back.transform(QgsPointXY(x, y))
+            ex = e.x if e.x is not None else e.lon
+            bx = q.x() + 360 * round((ex - q.x()) / 360)    # same side of the dateline as the epicentre
+            out.append((bx, q.y()))
+        return out
+
     def _output_paths(self):
         out_dir = self.p["out_dir"]
         svg_dir = os.path.join(out_dir, "svg")
@@ -188,8 +220,9 @@ class FocalTask(QgsTask):
             if not events:
                 return True
 
+            positions = self._callout_positions(events) if self.p.get("callout") else None
             svg_dir, gpkg = self._output_paths()
-            fields = self._fields(FIELDS)
+            fields = self._fields(FIELDS + (CALLOUT_FIELDS if positions else []))
             opts = QgsVectorFileWriter.SaveVectorOptions()
             opts.driverName = "GPKG"
             opts.layerName = "focal_mechanisms"
@@ -213,13 +246,15 @@ class FocalTask(QgsTask):
                         f.write(beachball_svg(e.strike1, e.dip1, e.rake1))
                 axes_v = dict(zip("PTB", principal_axes(e.strike1, e.dip1, e.rake1)))
                 pa, ta, ba = (trend_plunge(axes_v[k]) for k in "PTB")
+                ex = e.x if e.x is not None else e.lon
+                x, y = positions[i] if positions else (ex, e.lat)
                 for k in axes:
                     bx, by = axis_ball_xy(axes_v[k])
-                    axis_rows.append((e.x if e.x is not None else e.lon, e.lat,
+                    axis_rows.append((x, y,
                                       [i + 1, e.event_id, k, *trend_plunge(axes_v[k]), round(bx, 5), round(by, 5),
                                        e.mw, e.depth, e.time.strftime("%Y-%m-%d")]))
                 f = QgsFeature(fields)
-                f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(e.x if e.x is not None else e.lon, e.lat)))
+                f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y)))
                 t = e.time
                 qdt = QDateTime.fromString(t.strftime("%Y-%m-%dT%H:%M:%S"), "yyyy-MM-ddTHH:mm:ss")
                 qdt.setTimeZone(QTimeZone(b"UTC"))
@@ -227,7 +262,7 @@ class FocalTask(QgsTask):
                                  e.mag_type, e.mb, e.ms, e.strike1, e.dip1, e.rake1, e.strike2, e.dip2,
                                  e.rake2, mechanism_type(e.strike1, e.dip1, e.rake1), *pa, *ta, *ba,
                                  e.region[:64],
-                                 e.source, svg_path])
+                                 e.source, svg_path] + ([ex, e.lat] if positions else []))
                 writer.addFeature(f)
             del writer
             if axis_rows:
