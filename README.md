@@ -41,6 +41,7 @@ Each event is drawn as a lower-hemisphere beachball. Its size is either one cust
 - **Size:** one custom size for every event, or scaled by magnitude. Units can be mm, points, pixels, map units or metres.
 - **Colour:** one colour, or by faulting type (thrust, normal, strike-slip, oblique).
 - **Principal axes (optional):** a separate point layer with the P, T and/or B axes as coloured points at their true position on each beachball, listed in the legend as *P axis*, *T axis* and *B axis*. Their trend and plunge are stored as attributes either way.
+- **Beachballs outside an outline (optional):** give a polygon layer (a country, a study area, any shapefile) and every beachball is drawn just outside it, joined to its epicentre by a leader line. Nearby events no longer hide each other.
 - **Numbered legend:** each event gets an index next to its beachball. The legend lists one entry per event, e.g. `12   2018-04-01   Mw 5.1`, and you can choose the format.
 - **Results are saved to disk:** a GeoPackage plus SVG beachballs, so the layer stays in your project after you save and reopen it.
 - **No extra Python packages:** no obspy and no matplotlib. Works on Windows, macOS and Linux, in QGIS 3 (Qt5) and QGIS 4 (Qt6).
@@ -156,6 +157,28 @@ The legend lists one entry per axis (*P axis*, *T axis*, *B axis*), so readers c
 
 The points sit at the event location, shifted by a data-defined offset in the beachball's units, so they stay at their correct place on the ball at any zoom. That includes beachballs sized by magnitude or in map units. If you change the beachball size afterwards, update the offset expression of the axes layer (*Symbology → Offset*, the ε button) to use the same size. The axes come from the best double couple: P = n − d, T = n + d, B = n × d, where n is the fault normal and d the slip vector. They agree with the GCMT catalogue's own (moment-tensor) axes to within about 1°.
 
+### Beachballs outside an outline polygon, with leader lines
+
+When many events are close together their beachballs overlap. Tick this section and choose an **outline layer**: any polygon layer in the project, such as a country border or a study-area shapefile (all its features, or only the selected ones). The beachballs are then drawn just outside the outline. A thin leader line joins each one to a black four-pointed star at its epicentre.
+
+| Option | Meaning |
+|---|---|
+| Distance from outline | Free space between the outline and the largest beachball, in mm |
+| Space between balls | Minimum free space between neighbouring beachballs, in mm |
+| Line colour, line width | The leader lines |
+| Epicentre star | Size of the black four-pointed star at the epicentre, in mm (*none* for no star) |
+
+How the balls are placed:
+
+1. The balls sit on a ring around the outline, at the chosen distance from it. Bays narrower than about two balls are bridged, so balls do not face each other across them.
+2. Each ball starts at the place on the ring closest to its epicentre. Crowded balls are pushed apart along the ring until none overlap, with as little movement as possible.
+3. Balls whose leader lines cross swap places, so the lines cross as little as possible.
+4. If there are too many balls for the ring, the ring moves further out until they fit.
+
+Positions are worked out in the map canvas's CRS and at its current scale, because the balls' size in mm only becomes a size on the map at a given scale. **Zoom the map to roughly the extent of your final figure before you click Plot.** If you print at a very different scale, run the plugin again at that scale or change the ball size.
+
+To fine-tune one ball, select the layer, toggle editing and drag the ball with the **Move Feature** tool. Its leader line and star follow, because they are drawn from the epicentre stored in the `epi_x` / `epi_y` fields. Principal-axis points are written at the ball's position and do not follow a ball you move by hand: move them too, or run the plugin again.
+
 ### Number events for the legend
 
 | Option | Meaning |
@@ -213,6 +236,8 @@ Each run creates a point layer in EPSG:4326 at the centroid location, stored in 
 | `source` | `local` (database) or `earthscope` |
 | `svg_path` | The beachball SVG used for this event |
 
+With leader lines turned on, each point is the position of the beachball, not of the epicentre. Two extra fields, `epi_x` and `epi_y`, hold the epicentre the leader line points to (in degrees; across the antimeridian `epi_x` can be above 180 to stay next to the ball). `lat` and `lon` always hold the epicentre.
+
 With principal axes turned on, the same GeoPackage also holds a `principal_axes` layer with one point per event and axis: `idx`, `event_id`, `axis` (`P`, `T` or `B`), `trend`, `plunge`, `ball_x`, `ball_y` (position on the unit beachball, east and north), `mag`, `depth_km` and `date`.
 
 Because the layer is an ordinary GeoPackage, you can filter it, open its attribute table, label it, export it, or use it in other tools.
@@ -242,6 +267,7 @@ Everything the plugin sets up is normal QGIS styling (**Layer Properties → Sym
 - **Size:** change the data-defined size expression (the ε button next to *Size*), e.g. `scale_exp("mag", 5, 8, 2, 14, 2)` for a stronger increase.
 - **Colours:** compressional quadrants use the symbol's fill colour, and the outline uses its stroke colour. Both can be changed per category or for all categories at once (select them, right-click → *Change Color*).
 - **Index labels:** *Layer Properties → Labels*.
+- **Leader lines and epicentre stars:** the two *Geometry Generator* layers below the beachball in each symbol. The line colour is set by a data-defined expression (it is transparent in legend icons), so change the colour inside that expression.
 
 To change the index order, switch numbering on or off, or add the principal axes layer, run the plugin again.
 
@@ -303,7 +329,8 @@ Focal-Mechanism/
 │   ├── task.py                background task: collect, filter, SVGs, GeoPackage
 │   ├── catalog.py             database download/reading, EarthScope client
 │   ├── beachball.py           beachball geometry and SVG
-│   ├── style.py               symbology, numbered legend, labels
+│   ├── style.py               symbology, numbered legend, labels, leader lines
+│   ├── callout.py             places beachballs outside an outline polygon
 │   ├── compat.py              enum names for QGIS 3 (Qt5) and QGIS 4 (Qt6)
 │   ├── metadata.txt
 │   ├── icon.svg

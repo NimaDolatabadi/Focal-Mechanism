@@ -1,5 +1,6 @@
 """Symbology for the focal-mechanism layer."""
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, QgsMarkerSymbol, QgsPalLayerSettings,
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, QgsGeometryGeneratorSymbolLayer,
+                       QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings, QgsSimpleLineSymbolLayer,
                        QgsProperty, QgsRendererCategory, QgsSimpleMarkerSymbolLayer, QgsSingleSymbolRenderer,
                        QgsSvgMarkerSymbolLayer,
                        QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat,
@@ -7,7 +8,7 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsFeatureRequest, Qg
 from qgis.PyQt.QtGui import QColor, QFont
 
 from .beachball import BALL_RADIUS
-from .compat import LABEL_AROUND_POINT
+from .compat import LABEL_AROUND_POINT, MARKER_FOUR_POINTED_STAR
 
 MECH_COLORS = {"Thrust": "#c0392b", "Normal": "#1f5fbf", "Strike-slip": "#2e8b57", "Oblique": "#7d3c98"}
 
@@ -42,6 +43,52 @@ def size_expression(opts):
                                                        opts["size_hi"])
 
 
+# with leader lines: rendering passes, so every line is drawn below every epicentre star and every ball
+PASS_LEADER, PASS_EPICENTRE, PASS_BALL = 0, 1, 2
+EPICENTRE_SIZE = 4.0     # mm, the black four-pointed star at the epicentre
+LEADER_EXPRESSION = 'make_line(make_point("epi_x", "epi_y"), $geometry)'
+EPICENTRE_EXPRESSION = 'make_point("epi_x", "epi_y")'
+
+
+def leader_color_expression(color):
+    """Leader line colour, transparent in legend and symbol previews (they have no feature), which would
+    otherwise draw a line through the beachball's legend icon."""
+    c = QColor(color)
+    return "if(map_exist(attributes(), 'epi_x'), '%d,%d,%d,%d', '0,0,0,0')" % (c.red(), c.green(), c.blue(),
+                                                                               c.alpha())
+
+
+def _leader_layers(opts):
+    """Geometry-generator layers drawing the leader line and the epicentre marker (a black four-pointed
+    star) of a displaced beachball."""
+    line = QgsSimpleLineSymbolLayer(QColor(opts.get("leader_color", "#404040")), opts.get("leader_width", 0.25))
+    line.setWidthUnit(_unit("Millimeters"))
+    color_expr = leader_color_expression(opts.get("leader_color", "#404040"))
+    line.setDataDefinedProperty(_prop("StrokeColor"), QgsProperty.fromExpression(color_expr))
+    leader = QgsGeometryGeneratorSymbolLayer.create({"geometryModifier": LEADER_EXPRESSION, "SymbolType": "Line"})
+    lsym = QgsLineSymbol()
+    lsym.changeSymbolLayer(0, line)
+    leader.setSubSymbol(lsym)
+    leader.setRenderingPass(PASS_LEADER)
+    layers = [leader]
+    if opts.get("epicentre_size", EPICENTRE_SIZE) > 0:
+        star = QgsSimpleMarkerSymbolLayer(MARKER_FOUR_POINTED_STAR)
+        star.setColor(QColor("#000000"))
+        star.setStrokeColor(QColor("#000000"))
+        star.setStrokeWidth(0.1)
+        star.setStrokeWidthUnit(_unit("Millimeters"))
+        star.setSize(opts.get("epicentre_size", EPICENTRE_SIZE))
+        star.setSizeUnit(_unit("Millimeters"))
+        ssym = QgsMarkerSymbol()
+        ssym.changeSymbolLayer(0, star)
+        epi = QgsGeometryGeneratorSymbolLayer.create({"geometryModifier": EPICENTRE_EXPRESSION,
+                                                      "SymbolType": "Marker"})
+        epi.setSubSymbol(ssym)
+        epi.setRenderingPass(PASS_EPICENTRE)
+        layers.append(epi)
+    return layers
+
+
 def _symbol(default_svg, color, opts):
     sl = QgsSvgMarkerSymbolLayer(default_svg)
     sl.setFillColor(QColor(color))
@@ -54,6 +101,10 @@ def _symbol(default_svg, color, opts):
     sexpr = size_expression(opts)
     if sexpr:
         sym.setDataDefinedSize(QgsProperty.fromExpression(sexpr))
+    if opts.get("callout"):
+        sl.setRenderingPass(PASS_BALL)
+        for k, extra in enumerate(_leader_layers(opts)):    # below the ball in the symbol, too
+            sym.insertSymbolLayer(k, extra)
     return sym
 
 
@@ -120,7 +171,9 @@ def apply_labels(layer, font_size=8.0):
 def apply_style(layer, opts):
     """opts: size_mode ('fixed'|'magnitude'), size, mag_lo, mag_hi, size_lo, size_hi, unit (label),
     color_mode ('single'|'mechanism'), color (hex), numbered (bool), label_size (pt),
-    legend_template (str.format text), show_labels (bool)."""
+    legend_template (str.format text), show_labels (bool), callout (bool: the layer's points are displaced
+    beachballs with epi_x / epi_y fields), leader_color (hex), leader_width (mm), epicentre_size (mm, 0 for
+    no star)."""
     first = next(layer.getFeatures(), None)
     default_svg = first["svg_path"] if first is not None else ""
     numbered = opts.get("numbered") and layer.fields().indexOf("idx") >= 0
@@ -140,6 +193,8 @@ def apply_style(layer, opts):
     # draw big events first so small ones stay visible on top
     renderer.setOrderBy(QgsFeatureRequest.OrderBy([QgsFeatureRequest.OrderByClause('"mag"', False)]))
     renderer.setOrderByEnabled(True)
+    if opts.get("callout"):
+        renderer.setUsingSymbolLevels(True)
     layer.setRenderer(renderer)
     if numbered and opts.get("show_labels", True):
         apply_labels(layer, opts.get("label_size", 8.0))

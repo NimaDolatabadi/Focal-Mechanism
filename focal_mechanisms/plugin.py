@@ -69,6 +69,7 @@ class FocalMechanismsPlugin:
             bar.pushWarning("Focal Mechanisms", "%d events is too many for a per-event legend (limit %d); "
                             "narrow the area, time or magnitude range to get the numbered legend."
                             % (task.count, MAX_NUMBERED))
+        style = dict(style, callout=bool(task.p.get("callout")))
         apply_style(layer, style)
         QgsProject.instance().addMapLayer(layer)
         if task.axes_written:     # added after the beachballs, so the axis points are drawn on top
@@ -83,4 +84,8 @@ class FocalMechanismsPlugin:
         msg = "Plotted %d focal mechanisms" % task.count
         if es:
             msg += " (%d in the time range came from EarthScope)" % es
+        if task.callout_distance is not None:
+            msg += (". Beachballs are placed outside the outline for the current map scale; move one with "
+                    "the Move Feature tool and its leader line follows (principal-axis points stay where "
+                    "they were drawn)")
         bar.pushSuccess("Focal Mechanisms", msg + ".")
