@@ -45,7 +45,7 @@ def size_expression(opts):
 
 # with leader lines: rendering passes, so every line is drawn below every epicentre star and every ball
 PASS_LEADER, PASS_EPICENTRE, PASS_BALL = 0, 1, 2
-EPICENTRE_SIZE = 2.5     # mm, the black four-pointed star at the epicentre
+EPICENTRE_SIZE = 4.0     # mm, the black four-pointed star at the epicentre
 LEADER_EXPRESSION = 'make_line(make_point("epi_x", "epi_y"), $geometry)'
 EPICENTRE_EXPRESSION = 'make_point("epi_x", "epi_y")'
 

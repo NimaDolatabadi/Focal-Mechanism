@@ -242,7 +242,7 @@ class FocalDialog(QDialog):
         gl.addWidget(self.leader_color, 3, 1)
         gl.addWidget(QLabel("Line width"), 3, 2)
         gl.addWidget(self.leader_width, 3, 3)
-        self.epicentre_size = _spin(0, 10, EPICENTRE_SIZE, 1, 0.5, " mm")
+        self.epicentre_size = _spin(0, 20, EPICENTRE_SIZE, 1, 0.5, " mm")
         self.epicentre_size.setSpecialValueText("none")
         gl.addWidget(QLabel("Epicentre star (black)"), 4, 0)
         gl.addWidget(self.epicentre_size, 4, 1)
@@ -391,9 +391,10 @@ class FocalDialog(QDialog):
             self.axis_color[k].setEnabled(self.axis_check[k].isChecked())
         self.axes_size.setValue(float(s.value(KEY + "axes_size", 1.5)))
         self.callout_box.setChecked(s.value(KEY + "callout_on", False, type=bool))
-        for name, default in (("callout_gap", 2.0), ("callout_spacing", 1.0), ("leader_width", 0.25),
-                              ("epicentre_size", EPICENTRE_SIZE)):
+        for name, default in (("callout_gap", 2.0), ("callout_spacing", 1.0), ("leader_width", 0.25)):
             getattr(self, name).setValue(float(s.value(KEY + name, default)))
+        # stored under its own key: sizes saved for 0.5.0's smaller marker must not shrink the star
+        self.epicentre_size.setValue(float(s.value(KEY + "epicentre_star_size", EPICENTRE_SIZE)))
         self.leader_color.setColor(QColor(s.value(KEY + "leader_color", "#404040")))
         self.numbered.setChecked(s.value(KEY + "numbered", True, type=bool))
         self.index_order.setCurrentIndex(max(0, self.index_order.findData(s.value(KEY + "index_order", "time"))))
@@ -425,8 +426,9 @@ class FocalDialog(QDialog):
             s.setValue(KEY + "axis_color_" + k, o["axes_colors"][k])
         s.setValue(KEY + "axes_size", o["axes_size"])
         s.setValue(KEY + "callout_on", self.callout_box.isChecked())
-        for name in ("callout_gap", "callout_spacing", "leader_width", "epicentre_size"):
+        for name in ("callout_gap", "callout_spacing", "leader_width"):
             s.setValue(KEY + name, getattr(self, name).value())
+        s.setValue(KEY + "epicentre_star_size", self.epicentre_size.value())
         s.setValue(KEY + "leader_color", o["leader_color"])
         s.setValue(KEY + "numbered", o["numbered"])
         s.setValue(KEY + "index_order", self.index_order.currentData())
